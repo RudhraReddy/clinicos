@@ -295,7 +295,7 @@ def admin_diagnostics():
 
 # ─── Data Management (Danger Zone) ─────────────────────────────────────────
 
-_VALID_SCOPES = ('stock_counts', 'inventory_all', 'images', 'patients', 'all')
+_VALID_SCOPES = ('stock_counts', 'inventory_keep_invoices', 'inventory_all', 'images', 'patients', 'all')
 _VALID_IMAGE_SCOPES = ('all', 'prescriptions', 'invoices')
 
 
@@ -345,6 +345,13 @@ def _preview_counts(scope, image_scope=None):
         return {
             'inventory_batches': InventoryBatch.query.count(),
             'inventory_history': InventoryHistory.query.count(),
+        }
+
+    if scope == 'inventory_keep_invoices':
+        return {
+            'inventory_batches': InventoryBatch.query.count(),
+            'inventory_history': InventoryHistory.query.count(),
+            'product_master': ProductMaster.query.count(),
         }
 
     if scope == 'inventory_all':
@@ -405,6 +412,36 @@ def _wipe_stock_counts():
     InventoryBatch.query.delete(synchronize_session=False)
     db.session.commit()
     return {'inventory_batches': batch_count, 'inventory_history': history_count}, []
+
+
+def _wipe_inventory_keep_invoices():
+    """Stock, movement history, transfer slips and the whole product catalog
+    (names, batches, everything about an item) -- but PurchaseInvoice rows
+    (number, vendor, date, total, paid status, image) and their image files
+    are kept, as are bills and vendors. An invoice's item lines are its
+    batches, so those lines go; the header and photo stay. BillItem.product_id
+    is nulled first (bills keep their sale-time snapshot), same as
+    _wipe_inventory_all()."""
+    history_count = InventoryHistory.query.count()
+    batch_count = InventoryBatch.query.count()
+    product_ids = [p.id for p in ProductMaster.query.with_entities(ProductMaster.id).all()]
+
+    if product_ids:
+        BillItem.query.filter(BillItem.product_id.in_(product_ids)).update(
+            {'product_id': None}, synchronize_session=False)
+    # Transfer slips point at batches, so they go first.
+    StockTransferItem.query.delete(synchronize_session=False)
+    StockTransfer.query.delete(synchronize_session=False)
+    InventoryHistory.query.delete(synchronize_session=False)
+    InventoryBatch.query.delete(synchronize_session=False)
+    ProductMaster.query.delete(synchronize_session=False)
+    db.session.commit()
+
+    return {
+        'inventory_batches': batch_count,
+        'inventory_history': history_count,
+        'product_master': len(product_ids),
+    }, []
 
 
 def _wipe_inventory_all():
@@ -636,6 +673,8 @@ def data_management_execute():
     try:
         if scope == 'stock_counts':
             counts, files = _wipe_stock_counts()
+        elif scope == 'inventory_keep_invoices':
+            counts, files = _wipe_inventory_keep_invoices()
         elif scope == 'inventory_all':
             counts, files = _wipe_inventory_all()
         elif scope == 'images':

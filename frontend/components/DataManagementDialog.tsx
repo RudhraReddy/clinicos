@@ -20,6 +20,7 @@ interface ScopeDef {
 
 const SCOPES: ScopeDef[] = [
     { key: 'stock_counts', label: 'Clear Stock Counts', description: 'Stock batches and movement history only. Product names and purchase invoices are kept.' },
+    { key: 'inventory_keep_invoices', label: 'Clear Inventory, Keep Invoices', description: 'Every item and everything about it: names, batches, stock counts and movement history. Purchase invoices (total, vendor, date, image) are kept, but without their item lines. Bills and vendors are untouched.' },
     { key: 'inventory_all', label: 'Clear Entire Inventory', description: 'Everything in Stock Counts, plus the product catalog and purchase invoices. Patients/Visits/Bills are untouched.' },
     { key: 'images', label: 'Clear Images', description: 'Patient images and/or purchase invoice images -- pick a sub-option below.' },
     { key: 'patients', label: 'Clear Patients', description: 'Every patient, and their visits, bills, refunds, and images. Walk-in bills with no patient are kept.' },
