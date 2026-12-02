@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useMenu } from "@/components/layout/AppShell"
 import { VendorFormDialog, apiErrorMessage } from "@/components/VendorFormDialog"
 import { useAuth } from "@/lib/auth_context"
@@ -227,12 +228,55 @@ export default function VendorDetailPage() {
                         <TabsTrigger value="items">Items ({items.length})</TabsTrigger>
                     </TabsList>
 
-                    {/* Month Picker - Inline with Tabs */}
-                    <div className="flex items-center gap-1 ml-auto">
+                    {/* Month/Year Picker - Inline with Tabs */}
+                    <div className="flex items-center gap-2 ml-auto">
                         <Button variant="ghost" size="sm" onClick={prevMonth}>
                             <ChevronLeft className="h-4 w-4" />
                         </Button>
-                        <span className="text-sm font-medium min-w-[85px] text-center">{monthDisplay}</span>
+
+                        <Select
+                            value={selectedMonth.getMonth().toString()}
+                            onValueChange={(m) => {
+                                const newDate = new Date(selectedMonth)
+                                newDate.setMonth(parseInt(m))
+                                setSelectedMonth(newDate)
+                            }}
+                        >
+                            <SelectTrigger className="w-[110px] h-9">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {monthNames.map((name, idx) => (
+                                    <SelectItem key={idx} value={idx.toString()}>
+                                        {name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+
+                        <Select
+                            value={selectedMonth.getFullYear().toString()}
+                            onValueChange={(y) => {
+                                const newDate = new Date(selectedMonth)
+                                newDate.setFullYear(parseInt(y))
+                                setSelectedMonth(newDate)
+                            }}
+                        >
+                            <SelectTrigger className="w-[90px] h-9">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {Array.from({length: 5}, (_, i) => {
+                                    const year = new Date().getFullYear() - 2 + i
+                                    return (
+                                        <SelectItem key={year} value={year.toString()}>
+                                            {year}
+                                        </SelectItem>
+                                    )
+                                })}
+                            </SelectContent>
+                        </Select>
+
                         <Button variant="ghost" size="sm" onClick={nextMonth}>
                             <ChevronRight className="h-4 w-4" />
                         </Button>
