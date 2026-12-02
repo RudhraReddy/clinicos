@@ -9,6 +9,7 @@ import {
   CheckCircle2, AlertCircle, FileText, CalendarDays, Clock, Users, Loader2,
   XCircle, AlertOctagon, MinusCircle, AlertTriangle, ShieldAlert, Menu
 } from "lucide-react"
+import { DateRange } from "react-day-picker"
 import { useMenu } from "@/components/layout/AppShell"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -32,7 +33,7 @@ export default function StatusPage() {
   const [period, setPeriod] = useState("month")
   const [viewMode, setViewMode] = useState("money") // New: money | inventory
   const [alertTab, setAlertTab] = useState("all") // Current sub-alert filter in inventory
-  const [dateRange, setDateRange] = useState<{ from: Date; to: Date } | undefined>()
+  const [dateRange, setDateRange] = useState<DateRange | undefined>()
 
   const handleViewChange = (val: string) => {
     setViewMode(val)
@@ -58,7 +59,7 @@ export default function StatusPage() {
   const fetchData = async () => {
     setIsLoading(true)
     try {
-      let params: any = { location_id: loc === 'all' ? 'all' : loc }
+      let params: any = {}
 
       // Add date range if custom range is selected
       if (dateRange?.from && dateRange?.to) {
