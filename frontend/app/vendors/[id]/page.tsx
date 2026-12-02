@@ -325,15 +325,17 @@ export default function VendorDetailPage() {
                                                 <TableHead className="w-10">
                                                     <input
                                                         type="checkbox"
-                                                        checked={monthInvoices.length > 0 && monthInvoices.every(inv => selectedInvoices.has(inv.invoice_number))}
+                                                        checked={monthInvoices.filter(inv => !inv.paid_date).length > 0 && monthInvoices.filter(inv => !inv.paid_date).every(inv => selectedInvoices.has(inv.invoice_number))}
+                                                        disabled={monthInvoices.every(inv => inv.paid_date)}
                                                         onChange={(e) => {
+                                                            const unpaidInvoices = monthInvoices.filter(inv => !inv.paid_date)
                                                             if (e.target.checked) {
-                                                                setSelectedInvoices(new Set(monthInvoices.map(inv => inv.invoice_number)))
+                                                                setSelectedInvoices(new Set(unpaidInvoices.map(inv => inv.invoice_number)))
                                                             } else {
                                                                 setSelectedInvoices(new Set())
                                                             }
                                                         }}
-                                                        aria-label="Select all invoices"
+                                                        aria-label="Select all unpaid invoices"
                                                     />
                                                 </TableHead>
                                                 <TableHead>Invoice no</TableHead>
@@ -359,6 +361,7 @@ export default function VendorDetailPage() {
                                                         <input
                                                             type="checkbox"
                                                             checked={selectedInvoices.has(inv.invoice_number)}
+                                                            disabled={!!inv.paid_date}
                                                             onChange={(e) => {
                                                                 e.stopPropagation()
                                                                 const next = new Set(selectedInvoices)
