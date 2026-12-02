@@ -146,10 +146,12 @@ export default function VendorDetailPage() {
     // Calculate month-specific metrics
     const monthMetrics = {
         totalAmount: monthInvoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0),
+        unpaidAmount: monthInvoices
+            .filter(inv => !inv.paid_date)
+            .reduce((sum, inv) => sum + (inv.total_amount || 0), 0),
         paidAmount: monthInvoices
             .filter(inv => inv.paid_date)
             .reduce((sum, inv) => sum + (inv.total_amount || 0), 0),
-        unpaidAmount: summary.unpaid_amount, // Till date, not monthly
     }
 
     // Format month display
@@ -186,40 +188,28 @@ export default function VendorDetailPage() {
                 </CardContent>
             </Card>
 
-            {/* Month Picker */}
-            <div className="flex items-center justify-between gap-4 p-4 rounded-lg border bg-card">
-                <div className="flex items-center gap-2">
-                    <Button variant="ghost" size="icon" onClick={prevMonth}>
-                        <ChevronLeft className="h-4 w-4" />
-                    </Button>
-                    <span className="font-semibold min-w-[120px] text-center">{monthDisplay}</span>
-                    <Button variant="ghost" size="icon" onClick={nextMonth}>
-                        <ChevronRight className="h-4 w-4" />
-                    </Button>
-                </div>
-                <span className="text-sm text-muted-foreground">{monthInvoices.length} invoice{monthInvoices.length !== 1 ? "s" : ""}</span>
-            </div>
-
             {/* KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Card>
-                    <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total ({monthNames[selectedMonth.getMonth()]})</CardTitle></CardHeader>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total</CardTitle></CardHeader>
                     <CardContent>
                         <p className="text-2xl font-bold tabular-nums">{formatINR(monthMetrics.totalAmount)}</p>
                         <p className="text-xs text-muted-foreground">{monthInvoices.length} invoice{monthInvoices.length !== 1 ? "s" : ""}</p>
                     </CardContent>
                 </Card>
                 <Card className={monthMetrics.unpaidAmount > 0 ? "border-red-300 dark:border-red-900" : undefined}>
-                    <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Unpaid (Till Date)</CardTitle></CardHeader>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Unpaid</CardTitle></CardHeader>
                     <CardContent>
                         <p className={`text-2xl font-bold tabular-nums ${monthMetrics.unpaidAmount > 0 ? "text-red-600 dark:text-red-400" : ""}`}>
                             {formatINR(monthMetrics.unpaidAmount)}
                         </p>
-                        <p className="text-xs text-muted-foreground">{summary.unpaid_count} unpaid invoice{summary.unpaid_count !== 1 ? "s" : ""}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {monthInvoices.filter(inv => !inv.paid_date).length} unpaid invoice{monthInvoices.filter(inv => !inv.paid_date).length !== 1 ? "s" : ""}
+                        </p>
                     </CardContent>
                 </Card>
                 <Card>
-                    <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Paid ({monthNames[selectedMonth.getMonth()]})</CardTitle></CardHeader>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Paid</CardTitle></CardHeader>
                     <CardContent>
                         <p className="text-2xl font-bold tabular-nums">{formatINR(monthMetrics.paidAmount)}</p>
                         <p className="text-xs text-muted-foreground">
@@ -229,11 +219,13 @@ export default function VendorDetailPage() {
                 </Card>
             </div>
 
-            <Tabs defaultValue="invoices">
-                <TabsList>
-                    <TabsTrigger value="invoices">Invoices ({monthInvoices.length})</TabsTrigger>
-                    <TabsTrigger value="items">Items ({items.length})</TabsTrigger>
-                </TabsList>
+            {/* Tabs with Month Picker */}
+            <div className="flex items-center justify-between gap-4">
+                <Tabs defaultValue="invoices" className="flex-1">
+                    <TabsList>
+                        <TabsTrigger value="invoices">Invoices ({monthInvoices.length})</TabsTrigger>
+                        <TabsTrigger value="items">Items ({items.length})</TabsTrigger>
+                    </TabsList>
 
                 <TabsContent value="invoices">
                     <Card>
@@ -345,7 +337,19 @@ export default function VendorDetailPage() {
                         <p className="text-xs text-muted-foreground mt-2">Quantities are in packs, as entered on the invoices.</p>
                     )}
                 </TabsContent>
-            </Tabs>
+                </Tabs>
+
+                {/* Month Picker - Inline */}
+                <div className="flex items-center gap-2 ml-auto">
+                    <Button variant="ghost" size="sm" onClick={prevMonth}>
+                        <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <span className="text-sm font-medium min-w-[90px] text-center">{monthDisplay}</span>
+                    <Button variant="ghost" size="sm" onClick={nextMonth}>
+                        <ChevronRight className="h-4 w-4" />
+                    </Button>
+                </div>
+            </div>
 
             <VendorFormDialog
                 open={editing}
