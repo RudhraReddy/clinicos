@@ -220,12 +220,24 @@ export default function VendorDetailPage() {
             </div>
 
             {/* Tabs with Month Picker */}
-            <div className="flex items-center justify-between gap-4">
-                <Tabs defaultValue="invoices" className="flex-1">
+            <Tabs defaultValue="invoices">
+                <div className="flex items-center gap-4">
                     <TabsList>
                         <TabsTrigger value="invoices">Invoices ({monthInvoices.length})</TabsTrigger>
                         <TabsTrigger value="items">Items ({items.length})</TabsTrigger>
                     </TabsList>
+
+                    {/* Month Picker - Inline with Tabs */}
+                    <div className="flex items-center gap-1 ml-auto">
+                        <Button variant="ghost" size="sm" onClick={prevMonth}>
+                            <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <span className="text-sm font-medium min-w-[85px] text-center">{monthDisplay}</span>
+                        <Button variant="ghost" size="sm" onClick={nextMonth}>
+                            <ChevronRight className="h-4 w-4" />
+                        </Button>
+                    </div>
+                </div>
 
                 <TabsContent value="invoices">
                     <Card>
@@ -337,19 +349,7 @@ export default function VendorDetailPage() {
                         <p className="text-xs text-muted-foreground mt-2">Quantities are in packs, as entered on the invoices.</p>
                     )}
                 </TabsContent>
-                </Tabs>
-
-                {/* Month Picker - Inline */}
-                <div className="flex items-center gap-2 ml-auto">
-                    <Button variant="ghost" size="sm" onClick={prevMonth}>
-                        <ChevronLeft className="h-4 w-4" />
-                    </Button>
-                    <span className="text-sm font-medium min-w-[90px] text-center">{monthDisplay}</span>
-                    <Button variant="ghost" size="sm" onClick={nextMonth}>
-                        <ChevronRight className="h-4 w-4" />
-                    </Button>
-                </div>
-            </div>
+            </Tabs>
 
             <VendorFormDialog
                 open={editing}
