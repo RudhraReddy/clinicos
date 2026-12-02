@@ -155,18 +155,41 @@ def _name_taken(name, exclude_id=None):
 @vendors.route('/vendors', methods=['GET'])
 @require_auth
 def list_vendors():
+    from datetime import datetime
+
+    # Optional date range filtering
+    date_from = request.args.get('date_from')
+    date_to = request.args.get('date_to')
+
+    date_filter = None
+    if date_from and date_to:
+        try:
+            df = datetime.strptime(date_from, '%Y-%m-%d').date()
+            dt = datetime.strptime(date_to, '%Y-%m-%d').date()
+            date_filter = (df, dt)
+        except ValueError:
+            pass
+
     unpaid = PurchaseInvoice.paid_date.is_(None)
+    query = db.session.query(
+        PurchaseInvoice.vendor_id,
+        func.count(PurchaseInvoice.invoice_number),
+        func.coalesce(func.sum(PurchaseInvoice.total_amount), 0),
+        func.count(PurchaseInvoice.invoice_number).filter(unpaid),
+        func.coalesce(func.sum(PurchaseInvoice.total_amount).filter(unpaid), 0),
+        func.max(PurchaseInvoice.invoice_date),
+    ).filter(PurchaseInvoice.vendor_id.isnot(None))
+
+    # Apply date filter if provided
+    if date_filter:
+        query = query.filter(
+            func.date(PurchaseInvoice.invoice_date) >= date_filter[0],
+            func.date(PurchaseInvoice.invoice_date) <= date_filter[1]
+        )
+
     stats = {
         vid: (count, total, unpaid_count, unpaid_total, last_date)
-        for vid, count, total, unpaid_count, unpaid_total, last_date in db.session.query(
-            PurchaseInvoice.vendor_id,
-            func.count(PurchaseInvoice.invoice_number),
-            func.coalesce(func.sum(PurchaseInvoice.total_amount), 0),
-            func.count(PurchaseInvoice.invoice_number).filter(unpaid),
-            func.coalesce(func.sum(PurchaseInvoice.total_amount).filter(unpaid), 0),
-            func.max(PurchaseInvoice.invoice_date),
-        ).filter(PurchaseInvoice.vendor_id.isnot(None))
-         .group_by(PurchaseInvoice.vendor_id).all()
+        for vid, count, total, unpaid_count, unpaid_total, last_date in query.group_by(PurchaseInvoice.vendor_id).all()
     }
     aliases = {}
     for a in VendorAlias.query.order_by(VendorAlias.name).all():

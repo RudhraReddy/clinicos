@@ -642,8 +642,15 @@ export const api = {
     },
 
     // Vendors page
-    async listVendors(): Promise<VendorListItem[]> {
-        return fetchApi('/api/vendors');
+    async listVendors(params?: { date_from?: string; date_to?: string }): Promise<VendorListItem[]> {
+        let url = '/api/vendors';
+        if (params?.date_from && params?.date_to) {
+            const qp = new URLSearchParams();
+            qp.append('date_from', params.date_from);
+            qp.append('date_to', params.date_to);
+            url += `?${qp.toString()}`;
+        }
+        return fetchApi(url);
     },
 
     async getVendor(id: number | string): Promise<VendorDetail> {

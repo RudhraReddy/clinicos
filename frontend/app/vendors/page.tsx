@@ -50,8 +50,26 @@ export default function VendorsPage() {
 
     const load = async () => {
         try {
+            let params: any = undefined
+
+            // If month is selected, calculate date range
+            if (selectedMonth) {
+                const year = selectedMonth.getFullYear()
+                const month = selectedMonth.getMonth()
+
+                // First day of month
+                const firstDay = new Date(year, month, 1)
+                // Last day of month
+                const lastDay = new Date(year, month + 1, 0)
+
+                params = {
+                    date_from: firstDay.toISOString().split('T')[0],
+                    date_to: lastDay.toISOString().split('T')[0],
+                }
+            }
+
             const [list, dups] = await Promise.all([
-                api.listVendors(),
+                api.listVendors(params),
                 canMerge ? api.getVendorDuplicates() : Promise.resolve({ groups: [] }),
             ])
             setVendors(list)
@@ -63,7 +81,7 @@ export default function VendorsPage() {
         }
     }
 
-    useEffect(() => { if (role) load() }, [role]) // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (role) load() }, [role, selectedMonth]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const missingCount = useMemo(() => vendors.filter(missingDetails).length, [vendors])
 
