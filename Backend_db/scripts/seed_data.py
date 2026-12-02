@@ -3,10 +3,11 @@ import os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from app import create_app
 from extensions import db
-from models import Patient, Visit
+from models import Patient, Visit, Vendor, PurchaseInvoice, ProductMaster, InventoryBatch
 import datetime
 import random
 import secrets
+import uuid
 
 def seed_data():
     app = create_app()
@@ -73,6 +74,51 @@ def seed_data():
         except Exception as e:
             print(f"Error creating visits: {e}")
             db.session.rollback()
+
+        # Create Example Vendor with Invoices
+        try:
+            vendor = Vendor(
+                id=1,
+                name="Apollo Pharmaceuticals",
+                dl_number="DL-2024-001",
+                gst_number="27AABCU9603R1Z0",
+                contact="+91-9999-123-456",
+                notes="Primary medicine supplier"
+            )
+            db.session.add(vendor)
+            db.session.flush()
+
+            # Create sample invoices with different dates
+            invoice_dates = [
+                today - datetime.timedelta(days=15),  # 15 days ago
+                today - datetime.timedelta(days=5),   # 5 days ago
+                today - datetime.timedelta(days=2),   # 2 days ago
+                today,                                # today
+            ]
+
+            for i, inv_date in enumerate(invoice_dates):
+                invoice_num = f"AP-{inv_date.strftime('%Y%m%d')}-{i+1:03d}"
+
+                # Alternate between paid and unpaid
+                paid_date = inv_date + datetime.timedelta(days=1) if i % 2 == 0 else None
+
+                invoice = PurchaseInvoice(
+                    invoice_number=invoice_num,
+                    vendor_id=vendor.id,
+                    vendor_name=vendor.name,
+                    invoice_date=inv_date,
+                    total_amount=5000.00 + (i * 1000),
+                    upload_date=inv_date,
+                    paid_date=paid_date,
+                    payment_mode="cash" if paid_date else None
+                )
+                db.session.add(invoice)
+
+            db.session.commit()
+            print("Created example vendor 'Apollo Pharmaceuticals' with 4 sample invoices.")
+        except Exception as e:
+            db.session.rollback()
+            print(f"Error creating vendor data: {e}")
 
         print("Seeding complete!")
 

@@ -253,23 +253,8 @@ export default function VendorDetailPage() {
                         <TabsTrigger value="items">Items ({items.length})</TabsTrigger>
                     </TabsList>
 
-                    {/* Paid Button + Month/Year Picker */}
-                    <div className="flex items-center gap-3 ml-auto">
-                        <Button
-                            size="sm"
-                            onClick={() => {
-                                if (selectedInvoices.size === 0) {
-                                    toast.error("Please select at least one invoice")
-                                    return
-                                }
-                                setPaymentOpen(true)
-                            }}
-                            disabled={selectedInvoices.size === 0}
-                        >
-                            <Check className="h-4 w-4 mr-1" />
-                            Mark Paid ({selectedInvoices.size})
-                        </Button>
-
+                    {/* Month/Year Picker (Left) + Mark Paid Button (Right) */}
+                    <div className="flex items-center gap-2 justify-between">
                         <div className="flex items-center gap-2">
                             <Select
                                 value={selectedMonth ? selectedMonth.getMonth().toString() : ""}
@@ -318,6 +303,21 @@ export default function VendorDetailPage() {
                                 Reload
                             </Button>
                         </div>
+
+                        <Button
+                            size="sm"
+                            onClick={() => {
+                                if (selectedInvoices.size === 0) {
+                                    toast.error("Please select at least one invoice")
+                                    return
+                                }
+                                setPaymentOpen(true)
+                            }}
+                            disabled={selectedInvoices.size === 0}
+                        >
+                            <Check className="h-4 w-4 mr-1" />
+                            Mark Paid ({selectedInvoices.size})
+                        </Button>
                     </div>
                 </div>
 
