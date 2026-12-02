@@ -27,8 +27,11 @@ def parse_expiry_date(date_str):
     if not date_str: return None
     date_str = date_str.strip().replace(' ', '').replace('.', '/').replace('-', '/')
     
-    # MM/YY or MM/YYYY — default to 1st of the month
-    for fmt in ['%m/%y', '%m/%Y']:
+    # MM/YY or MM/YYYY, or a month name as Excel writes "mmm-yy" dates
+    # ("Mar-28", "March-2028", any case) — default to 1st of the month
+    # ("Mar 28" arrives here as "Mar28", since spaces are stripped above.)
+    for fmt in ['%m/%y', '%m/%Y', '%b/%y', '%b/%Y', '%B/%y', '%B/%Y',
+                '%b%y', '%b%Y', '%B%y', '%B%Y']:
         try:
             dt = datetime.strptime(date_str, fmt)
             return dt.replace(day=1).date()
