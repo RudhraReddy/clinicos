@@ -79,8 +79,11 @@ export function EditInventoryDialog({ item, onSuccess }: EditInventoryDialogProp
         vendors: (item.vendors || []).join(', '),
         pack_size: item.pack_size || '',
         formula: item.formula || '',
-        rack_location: item.rack_location || ''
     })
+    // Rack per clinic, keyed by location id. Only clinics shown here are sent,
+    // so a rack at an inactive clinic is left alone.
+    const [racks, setRacks] = useState<Record<string, string>>({ ...(item.racks || {}) })
+    const [clinics, setClinics] = useState<{ id: number; name: string }[]>([])
 
     useEffect(() => {
         if (open && item) {
@@ -94,9 +97,12 @@ export function EditInventoryDialog({ item, onSuccess }: EditInventoryDialogProp
                 vendors: (item.vendors || []).join(', '),
                 pack_size: item.pack_size || '',
                 formula: item.formula || '',
-                rack_location: item.rack_location || ''
             })
+            setRacks({ ...(item.racks || {}) })
             setIsCustomMinStock(item.min_stock_override ?? true)
+            api.getLocations()
+                .then(locs => setClinics(locs.filter(l => l.is_active)))
+                .catch(() => setClinics([]))
         }
     }, [open, item])
 
@@ -108,6 +114,7 @@ export function EditInventoryDialog({ item, onSuccess }: EditInventoryDialogProp
                 ...formData,
                 vendors: formData.vendors.split(',').map(v => v.trim()).filter(Boolean),
                 min_stock_override: isCustomMinStock,
+                racks: Object.fromEntries(clinics.map(c => [String(c.id), (racks[String(c.id)] || '').trim()])),
             }
             await api.updateInventoryItem(item.id, payload)
             setOpen(false)
@@ -260,16 +267,19 @@ export function EditInventoryDialog({ item, onSuccess }: EditInventoryDialogProp
                                     placeholder="Active chemical formula"
                                 />
                             </div>
-                            <div className="grid grid-cols-4 items-center gap-4">
-                                <Label htmlFor="rack_location" className="text-right">Rack Location</Label>
-                                <Input
-                                    id="rack_location"
-                                    value={formData.rack_location}
-                                    onChange={(e) => setFormData({ ...formData, rack_location: e.target.value })}
-                                    className="col-span-3"
-                                    placeholder="e.g. C2, H1"
-                                />
-                            </div>
+                            {clinics.map(c => (
+                                <div key={c.id} className="grid grid-cols-4 items-center gap-4">
+                                    <Label htmlFor={`rack-${c.id}`} className="text-right">{c.name} Rack</Label>
+                                    <Input
+                                        id={`rack-${c.id}`}
+                                        value={racks[String(c.id)] || ''}
+                                        onChange={(e) => setRacks(prev => ({ ...prev, [String(c.id)]: e.target.value }))}
+                                        className="col-span-3"
+                                        placeholder="e.g. C2, H1"
+                                        maxLength={50}
+                                    />
+                                </div>
+                            ))}
                         </div>
 
                         <div className="mt-6">

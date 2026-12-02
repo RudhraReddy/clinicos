@@ -18,7 +18,7 @@ const KNOWN_FIELD_OPTIONS = [
     'Product ID', 'Item Name', 'Pack Size', 'Formula', 'Category',
     'Manufacturer', 'MRP', 'Expiry Date', 'Quantity', 'Batch Number',
     'Purchase Rate', 'Batch GST Rate', 'Product GST Rate', 'HSN Code',
-    'Min Stock', 'Generic Tags', 'Initial Quantity', 'Free Quantity',
+    'Min Stock', 'Generic Tags', 'Initial Quantity', 'Free Quantity', 'Rack Location',
 ]
 
 interface ImportInventoryDialogProps {
@@ -40,6 +40,7 @@ export function ImportInventoryDialog({ onSuccess, trigger }: ImportInventoryDia
     const [rawMapping, setRawMapping] = useState<Record<string, string>>({})
     const [fieldMapping, setFieldMapping] = useState<Record<string, string>>({})
     const [clinicMapping, setClinicMapping] = useState<Record<string, number>>({})
+    const [rackMapping, setRackMapping] = useState<Record<string, number>>({})
     const [locations, setLocations] = useState<{ id: number; name: string }[]>([])
     const [mode, setMode] = useState<'update' | 'overwrite'>('update')
     const [submitting, setSubmitting] = useState(false)
@@ -57,6 +58,7 @@ export function ImportInventoryDialog({ onSuccess, trigger }: ImportInventoryDia
         setRawMapping({})
         setFieldMapping({})
         setClinicMapping({})
+        setRackMapping({})
         setMode('update')
         setResult(null)
         setErrorMsg(null)
@@ -98,9 +100,12 @@ export function ImportInventoryDialog({ onSuccess, trigger }: ImportInventoryDia
         // Split rawMapping into fieldMapping and clinicMapping
         const fm: Record<string, string> = {}
         const cm: Record<string, number> = {}
+        const rm: Record<string, number> = {}
         Object.entries(rawMapping).forEach(([header, val]) => {
             if (val === 'IGNORE') return
-            if (val.startsWith('__clinic__')) {
+            if (val.startsWith('__rack__')) {
+                rm[header] = parseInt(val.replace('__rack__', ''))
+            } else if (val.startsWith('__clinic__')) {
                 cm[header] = parseInt(val.replace('__clinic__', ''))
             } else {
                 fm[header] = val
@@ -108,6 +113,7 @@ export function ImportInventoryDialog({ onSuccess, trigger }: ImportInventoryDia
         })
         setFieldMapping(fm)
         setClinicMapping(cm)
+        setRackMapping(rm)
         setErrorMsg(null)
         setStep('import')
     }
@@ -148,7 +154,7 @@ export function ImportInventoryDialog({ onSuccess, trigger }: ImportInventoryDia
 
     const runImport = async (rowDecisions: Record<string, string>) => {
         if (!file) return
-        const data = await api.importInventory(file, mode, fieldMapping, clinicMapping, defaultMinStock, rowDecisions)
+        const data = await api.importInventory(file, mode, fieldMapping, clinicMapping, defaultMinStock, rowDecisions, rackMapping)
         setResult({ message: data.message || 'Imported successfully.' })
         setStep('done')
         onSuccess?.()
@@ -235,6 +241,11 @@ export function ImportInventoryDialog({ onSuccess, trigger }: ImportInventoryDia
                                                     📍 {l.name}
                                                 </SelectItem>
                                             ))}
+                                            {locations.map(l => (
+                                                <SelectItem key={`rack-${l.id}`} value={`__rack__${l.id}`}>
+                                                    🗄️ {l.name} Rack
+                                                </SelectItem>
+                                            ))}
                                         </SelectContent>
                                     </Select>
                                 </div>
@@ -260,6 +271,10 @@ export function ImportInventoryDialog({ onSuccess, trigger }: ImportInventoryDia
                                     {errorMsg}
                                 </div>
                             )}
+                            <p className="text-sm text-muted-foreground mb-3 rounded-md bg-muted/50 p-2">
+                                Quantities are in <b>tablets</b> (single pieces), not strips. Pack Size is tablets per
+                                strip (e.g. 15&apos;s pack) and MRP is the price of one strip.
+                            </p>
                             <RadioGroup value={mode} onValueChange={(v: 'update' | 'overwrite') => setMode(v)}>
                                 <div className="flex items-start space-x-2">
                                     <RadioGroupItem value="update" id="update" className="mt-1" />

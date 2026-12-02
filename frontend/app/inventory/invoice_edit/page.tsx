@@ -181,7 +181,8 @@ export default function InvoiceEditPage() {
                         pack: match.item.pack_size || row.pack,
                         hsn: match.item.hsn_code || row.hsn,
                         formula: match.item.formula || row.formula,
-                        rack_location: match.item.rack_location || row.rack_location,
+                        // Racks are per clinic: prefill this invoice's clinic's rack.
+                        rack_location: (locationId && match.item.racks?.[locationId]) || row.rack_location,
                         gst: match.item.gst_rate != null ? match.item.gst_rate.toString() : row.gst
                     }
                 }
@@ -250,7 +251,7 @@ export default function InvoiceEditPage() {
                 pack: item.pack_size || "",
                 hsn: item.hsn_code || "",
                 formula: item.formula || "",
-                rack_location: item.rack_location || "",
+                rack_location: (locationId && item.racks?.[locationId]) || "",
                 gst: item.gst_rate != null ? item.gst_rate.toString() : "",
                 mrp: item.price != null ? item.price.toString() : newRows[index].mrp,
                 matched_id: item.id,

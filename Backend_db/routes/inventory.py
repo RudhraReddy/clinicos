@@ -7,9 +7,10 @@ import io
 import csv
 import os
 
-from utils import parse_expiry_date, normalize_pack_size
+from utils import parse_expiry_date, normalize_pack_size, pack_multiplier
 from .auth import require_auth, require_admin, require_doctor, log_activity
 from .vendors import get_or_create_vendor
+from .racks import racks_by_product, rack_label, set_rack, active_locations, rack_header, rack_header_clinic
 
 inventory = Blueprint('inventory', __name__)
 
@@ -33,6 +34,8 @@ def get_inventory():
         return jsonify([]), 200
 
     product_ids = [item.id for item in items]
+    rack_map = racks_by_product(product_ids)
+    rack_locs = active_locations()
 
     # ── Query 1: batch aggregates (replaces 5 per-product queries) ─────────
     batch_q1 = db.session.query(
@@ -168,7 +171,10 @@ def get_inventory():
             'hsn_code': item.hsn_code,
             'gst_rate': float(item.gst_rate) if item.gst_rate else 0.0,
             'formula': item.formula,
-            'rack_location': item.rack_location,
+            # This clinic's rack when the list is filtered to one clinic,
+            # otherwise every clinic's (see rack_label).
+            'rack_location': rack_label(rack_map.get(item.id, {}), rack_locs, filter_location_id),
+            'racks': {str(k): v for k, v in rack_map.get(item.id, {}).items()},
             'min_stock_override': item.min_stock_override if item.min_stock_override is not None else False,
         })
 
@@ -595,11 +601,19 @@ def update_inventory_item(id):
         if item.manufacturer != data['manufacturer']:
             changed_fields.append('manufacturer')
         item.manufacturer = data['manufacturer']
-    if 'rack_location' in data:
-        new_rack = data['rack_location']
-        if item.rack_location != new_rack:
-            changed_fields.append('rack_location')
-        item.rack_location = new_rack
+    if isinstance(data.get('racks'), dict):
+        # {location_id: rack} -- per-clinic racks; a blank value clears that clinic's.
+        current = racks_by_product([item.id]).get(item.id, {})
+        for loc_key, new_rack in data['racks'].items():
+            try:
+                loc_id = int(loc_key)
+            except (ValueError, TypeError):
+                continue
+            new_rack = (new_rack or '').strip()
+            if (current.get(loc_id) or '') != new_rack:
+                if 'rack_location' not in changed_fields:
+                    changed_fields.append('rack_location')
+                set_rack(item.id, loc_id, new_rack)
     if 'gst_rate' in data:
         new_gst = float(data['gst_rate']) if data['gst_rate'] is not None else 0.0
         if item.gst_rate != new_gst:
@@ -813,6 +827,9 @@ def search_inventory():
             if vname and vname not in vendors_map[pid]:
                 vendors_map[pid].append(vname)
 
+    rack_map = racks_by_product(product_ids)
+    rack_locs = active_locations()
+
     results = []
     for item in found_items:
         qty_q = db.session.query(func.sum(InventoryBatch.quantity)).filter(
@@ -836,7 +853,9 @@ def search_inventory():
             'gst_rate': float(item.gst_rate) if item.gst_rate else 0,
             'vendors': vendors_map.get(item.id, []),
             'formula': item.formula,
-            'rack_location': item.rack_location,
+            # Billing passes the bill's clinic, so staff see their own shelf.
+            'rack_location': rack_label(rack_map.get(item.id, {}), rack_locs, stock_location_id),
+            'racks': {str(k): v for k, v in rack_map.get(item.id, {}).items()},
             'total_qty': total_qty,
             'price': float(max_mrp),
             'pack_size': item.pack_size,
@@ -851,11 +870,13 @@ def search_inventory():
 def export_inventory():
     output = io.StringIO()
     writer = csv.writer(output)
+    rack_locs = active_locations()
+    rack_map = racks_by_product()
 
     writer.writerow([
         'Product ID', 'Item Name', 'Pack Size', 'Category', 'HSN Code',
         'Min Stock', 'Manufacturer', 'Product GST Rate', 'Generic Tags', 'Formula',
-        'Rack Location',
+    ] + [rack_header(l.name) for l in rack_locs] + [
         'Batch Number', 'Expiry Date', 'MRP', 'Purchase Rate',
         'Batch GST Rate', 'GST Amount', 'Quantity', 'Initial Quantity', 'Free Quantity',
     ])
@@ -875,8 +896,10 @@ def export_inventory():
             f"{float(product.gst_rate or 0):.2f}",
             product.generic_tags or '',
             product.formula or '',
-            product.rack_location or '',
-        ]
+        ] + [rack_map.get(product.id, {}).get(l.id, '') for l in rack_locs]
+        # Quantities are written in tablets (stock is stored in packs), the
+        # same unit the import reads. MRP stays per pack.
+        upp = pack_multiplier(product.pack_size)
         if batches:
             for batch in batches:
                 writer.writerow(product_row + [
@@ -886,9 +909,9 @@ def export_inventory():
                     f"{float(batch.purchase_rate or 0):.2f}",
                     f"{float(batch.gst_rate or 0):.2f}",
                     f"{float(batch.gst_amount or 0):.2f}",
-                    int(batch.quantity or 0),
-                    int(batch.initial_quantity or 0),
-                    int(batch.free_quantity or 0),
+                    round(float(batch.quantity or 0) * upp),
+                    round(float(batch.initial_quantity or 0) * upp),
+                    round(float(batch.free_quantity or 0) * upp),
                 ])
         else:
             writer.writerow(product_row + ['', '', '', '', '', '', '', '', ''])
@@ -923,11 +946,15 @@ def export_inventory_edit():
     output = io.StringIO()
     writer = csv.writer(output)
 
-    loc_headers = [l.name for l in active_locs]
+    # Per clinic: "<Clinic>" (quantity) then "<Clinic> Rack".
+    loc_headers = []
+    for l in active_locs:
+        loc_headers += [l.name, rack_header(l.name)]
     writer.writerow([
-        'Product ID', 'Item Name', 'Pack Size', 'Formula', 'Rack Location',
+        'Product ID', 'Item Name', 'Pack Size', 'Formula',
         'Category', 'Manufacturer', 'Min Stock', 'MRP', 'Expiry Date',
     ] + loc_headers)
+    rack_map = racks_by_product()
 
     products = ProductMaster.query.order_by(ProductMaster.item_name).all()
 
@@ -943,7 +970,9 @@ def export_inventory_edit():
             ).filter(InventoryBatch.quantity > 0).all()
 
             loc_qty = sum(float(b.quantity or 0) for b in batches)
-            loc_qtys.append(int(loc_qty))
+            # In tablets, the unit the import reads (stock is stored in packs).
+            loc_qtys.append(round(loc_qty * pack_multiplier(product.pack_size)))
+            loc_qtys.append(rack_map.get(product.id, {}).get(loc.id, ''))
 
             for b in batches:
                 if b.mrp and float(b.mrp) > overall_mrp:
@@ -960,7 +989,6 @@ def export_inventory_edit():
             product.item_name,
             product.pack_size or '',
             product.formula or '',
-            product.rack_location or '',
             product.category or '',
             product.manufacturer or '',
             product.min_stock_level if product.min_stock_level is not None else '',
@@ -1006,14 +1034,18 @@ def parse_import_headers():
 
     known_fields = []
     known_clinics = []
+    known_clinic_racks = []
     unknown = []
 
     for h in headers:
         h_lower = h.strip().lower()
+        rack_clinic = rack_header_clinic(h, location_names.values())
         if h_lower in KNOWN_IMPORT_FIELDS:
             known_fields.append(h)
         elif h_lower in location_names:
             known_clinics.append({'header': h, 'location_name': location_names[h_lower]})
+        elif rack_clinic:
+            known_clinic_racks.append({'header': h, 'location_name': rack_clinic})
         else:
             unknown.append(h)
 
@@ -1021,6 +1053,7 @@ def parse_import_headers():
         'headers': headers,
         'known_fields': known_fields,
         'known_clinics': known_clinics,
+        'known_clinic_racks': known_clinic_racks,
         'unknown': unknown,
         'needs_mapping': len(unknown) > 0,
     })
@@ -1085,6 +1118,12 @@ def import_inventory():
         clinic_mapping = {k: int(v) for k, v in clinic_mapping.items()}
     except Exception:
         clinic_mapping = {}
+    # Columns the user mapped to a clinic's rack: {"<header>": location_id}.
+    try:
+        rack_mapping = {k: int(v) for k, v in
+                        (_json.loads(request.form.get('rack_mapping', '{}') or '{}')).items()}
+    except Exception:
+        rack_mapping = {}
     # Per-row choices from the duplicate review step
     # (POST /inventory/import/check-duplicates): {"<row index>":
     # "existing:<product id>" | "row:<earlier row index>" | "new"}.
@@ -1138,11 +1177,29 @@ def import_inventory():
                     clinic_cols[h] = clinic_mapping[h]
                 elif h in loc_name_to_id:
                     clinic_cols[h] = loc_name_to_id[h]
+        # "<Clinic> Rack" columns -> that clinic's rack.
+        rack_cols = {}
+        for h in csv_input.fieldnames or []:
+            if h in rack_mapping:
+                rack_cols[h] = rack_mapping[h]
+            else:
+                rack_clinic = rack_header_clinic(h, loc_name_to_id.keys())
+                if rack_clinic:
+                    rack_cols[h] = loc_name_to_id[rack_clinic]
+        # A file with only the old single "Rack Location" column: that rack
+        # goes to the clinics whose quantity columns are in the file, or to
+        # every clinic when it has none (same meaning as before: one rack).
+        legacy_rack_clinics = sorted(set(clinic_cols.values())) or list(loc_name_to_id.values())
+        # Clinic quantity/rack columns are never read as a named field (a
+        # clinic called e.g. "Rack Road" must not be taken for the rack).
+        clinic_headers = set(clinic_cols) | set(rack_cols)
 
         for row_idx, row in enumerate(csv_input):
             def get_val(keys):
                 for k in keys:
                     for exist_k in row.keys():
+                        if exist_k in clinic_headers:
+                            continue
                         if exist_k and k.lower() in exist_k.lower(): return row[exist_k]
                 return None
 
@@ -1201,7 +1258,6 @@ def import_inventory():
                     hsn_code=get_val(['HSN Code', 'hsn']) or '',
                     generic_tags=get_val(['Generic Tags', 'tags']) or '',
                     formula=get_val(['Formula', 'formula']) or '',
-                    rack_location=get_val(['Rack Location', 'rack']) or '',
                 )
                 try:
                     item.gst_rate = float(str(get_val(['Product GST Rate', 'Product GST', 'gst_rate']) or '0').replace('%', ''))
@@ -1226,8 +1282,6 @@ def import_inventory():
                 if tags: item.generic_tags = tags
                 formula = get_val(['Formula', 'formula'])
                 if formula: item.formula = formula
-                rack = get_val(['Rack Location', 'rack'])
-                if rack: item.rack_location = rack
                 # Pack size edited in the spreadsheet (item matched by ID).
                 if pack_size and item.pack_size != pack_size:
                     item.pack_size = pack_size
@@ -1238,6 +1292,29 @@ def import_inventory():
                     except (ValueError, TypeError):
                         pass
 
+            # ── Racks: "<Clinic> Rack" columns, else the old single column.
+            # A blank cell leaves that clinic's rack as it is. ────────────────
+            legacy_rack = (get_val(['Rack Location', 'rack']) or '').strip()
+            if legacy_rack:
+                for loc_id in legacy_rack_clinics:
+                    set_rack(item.id, loc_id, legacy_rack)
+            for col_header, loc_id in rack_cols.items():
+                rack_val = (row.get(col_header) or '').strip()
+                if rack_val:
+                    set_rack(item.id, loc_id, rack_val)
+            db.session.flush()
+
+            # ── Quantities in the file are TABLETS (single units); stock is
+            # stored in packs, so divide by tablets-per-pack ("15's pack" ->
+            # 15; ml/gm items -> 1). MRP stays per pack. ────────────────────
+            units_per_pack = pack_multiplier(item.pack_size)
+
+            def to_packs(raw):
+                try:
+                    return round(float(raw or 0) / units_per_pack, 2)
+                except (ValueError, TypeError):
+                    return 0.0
+
             # ── Per-clinic qty columns ──────────────────────────────────────────
             has_clinic_cols = bool(clinic_cols) and any(h in row for h in clinic_cols)
 
@@ -1245,10 +1322,7 @@ def import_inventory():
                 for col_header, location_id in clinic_cols.items():
                     if col_header not in row:
                         continue
-                    try:
-                        col_qty = int(float(row[col_header] or 0))
-                    except (ValueError, TypeError):
-                        col_qty = 0
+                    col_qty = to_packs(row[col_header])
 
                     if col_qty <= 0 and mode == 'update':
                         continue
@@ -1293,7 +1367,7 @@ def import_inventory():
 
                     if existing_batch:
                         diff = col_qty - float(existing_batch.quantity)
-                        if abs(diff) >= 0.01:
+                        if abs(diff) >= 0.005:
                             existing_batch.quantity = col_qty
                             db.session.add(InventoryHistory(
                                 product_id=item.id,
@@ -1382,10 +1456,7 @@ def import_inventory():
                 continue  # Skip the generic single-batch logic below
 
             qty_str = get_val(['Quantity', 'qty', 'Total Quantity']) or '0'
-            try:
-                qty = int(float(qty_str))
-            except (ValueError, TypeError):
-                qty = 0
+            qty = to_packs(qty_str)
 
             # Skip zero-qty rows in update mode ONLY if the CSV actually has a Quantity column.
             # If there is no Quantity column (e.g. Edit Inventory format without clinic cols),
@@ -1417,15 +1488,9 @@ def import_inventory():
             exp_str = get_val(['Expiry Date', 'Expiry', 'exp', 'Earliest Expiry'])
             expiry_date = parse_expiry_date(exp_str)
 
-            try:
-                initial_qty = int(float(get_val(['Initial Quantity', 'initial_qty']) or qty))
-            except (ValueError, TypeError):
-                initial_qty = qty
-
-            try:
-                free_qty = int(float(get_val(['Free Quantity', 'free_qty']) or 0))
-            except (ValueError, TypeError):
-                free_qty = 0
+            initial_raw = get_val(['Initial Quantity', 'initial_qty'])
+            initial_qty = to_packs(initial_raw) if (initial_raw or '').strip() else qty
+            free_qty = to_packs(get_val(['Free Quantity', 'free_qty']))
             
             # Try to find an existing batch to update in place (match by batch_number + expiry_date)
             existing_batch = None
@@ -1450,7 +1515,7 @@ def import_inventory():
                     existing_batch.expiry_date = expiry_date
 
                 diff = qty - float(existing_batch.quantity)
-                if abs(diff) >= 0.01:
+                if abs(diff) >= 0.005:
                     existing_batch.quantity = qty
                     hist = InventoryHistory(
                         product_id=item.id,
@@ -1471,7 +1536,7 @@ def import_inventory():
                 current_qty = float(db.session.query(func.sum(InventoryBatch.quantity)).filter(InventoryBatch.product_id == item.id).scalar() or 0)
                 diff = qty - current_qty
 
-                if abs(diff) < 0.01:
+                if abs(diff) < 0.005:
                     pass  # no change needed
                 elif diff > 0:
                     batch = InventoryBatch(
@@ -1513,10 +1578,10 @@ def import_inventory():
                         fb.quantity = float(fb.quantity) - take
                         to_reduce -= take
 
-                    if to_reduce > 0.01:
+                    if to_reduce > 0.005:
                         warnings_list.append(
                             f"{name}: insufficient stock — could only reduce by "
-                            f"{abs(diff) - to_reduce:.0f} of {abs(diff):.0f} requested"
+                            f"{(abs(diff) - to_reduce) * units_per_pack:.0f} of {abs(diff) * units_per_pack:.0f} tablets requested"
                         )
 
                     hist = InventoryHistory(
@@ -1807,7 +1872,11 @@ def save_invoice():
         db.session.add(new_inv)
 
     products = data.get('product_details', [])
-    
+    # Racks typed on the invoice are this invoice's clinic's racks (all
+    # clinics for an invoice with no clinic, as before).
+    inv_location_id = existing.location_id if existing else new_inv.location_id
+    rack_location_ids = [inv_location_id] if inv_location_id else [l.id for l in active_locations()]
+
     try:
         for p in products:
             p_name = p.get('product_name')
@@ -1847,7 +1916,6 @@ def save_invoice():
                     pack_size=str(p_pack),
                     hsn_code=str(p_hsn),
                     formula=p_formula if p_formula else None,
-                    rack_location=p_rack if p_rack else None,
                     min_stock_override=False,
                 )
                 db.session.add(item)
@@ -1859,8 +1927,9 @@ def save_invoice():
                     item.hsn_code = p_hsn
                 if p_formula:
                     item.formula = p_formula
-                if p_rack:
-                    item.rack_location = p_rack
+            if p_rack:
+                for loc_id in rack_location_ids:
+                    set_rack(item.id, loc_id, p_rack)
 
             qty = 0
             try: qty = int(float(str(p.get('qty', 0))))

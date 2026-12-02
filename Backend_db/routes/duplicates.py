@@ -28,6 +28,7 @@ from models import (
 )
 from utils import normalize_pack_size
 from .auth import require_auth, require_doctor, log_activity
+from .racks import move_racks
 
 duplicates = Blueprint('duplicates', __name__)
 
@@ -191,7 +192,7 @@ def list_duplicates():
 
 # ── Merge ───────────────────────────────────────────────────────────────────
 
-_FILL_FIELDS = ('manufacturer', 'hsn_code', 'category', 'formula', 'rack_location', 'generic_tags')
+_FILL_FIELDS = ('manufacturer', 'hsn_code', 'category', 'formula', 'generic_tags')
 
 
 @duplicates.route('/inventory/duplicates/merge', methods=['POST'])
@@ -234,6 +235,8 @@ def merge_duplicates():
             for f in _FILL_FIELDS:
                 if not getattr(keep, f) and getattr(m, f):
                     setattr(keep, f, getattr(m, f))
+            # Racks are per clinic: kept item's own rack wins at each clinic.
+            move_racks(m.id, keep_id)
             db.session.add(InventoryHistory(
                 product_id=keep_id, change_amount=0, type='ADJUSTMENT',
                 notes=f"Merged duplicate item '{m.item_name}' ({m.pack_size or 'no pack'}, ID {m.id}) into this item",

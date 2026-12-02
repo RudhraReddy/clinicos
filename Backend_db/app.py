@@ -165,6 +165,8 @@ def create_app():
         _apply_migrations(db)
         from routes.vendors import backfill_vendors
         backfill_vendors()
+        from routes.racks import backfill_product_racks
+        backfill_product_racks()
 
     return app
 

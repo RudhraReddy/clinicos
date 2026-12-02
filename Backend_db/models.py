@@ -110,7 +110,8 @@ class ProductMaster(db.Model):
     generic_tags = db.Column(db.Text) # Comma Separated
     # NOTE: New column — run ALTER TABLE product_master ADD COLUMN formula TEXT; in production
     formula = db.Column(db.Text, nullable=True)
-    # Physical rack/shelf position (e.g. "C2", "H1") — NOT the clinic-branch Location.
+    # LEGACY single rack for all clinics. Racks are now per clinic in
+    # ProductRack; this is copied there on startup and then cleared.
     rack_location = db.Column(db.String(50), nullable=True)
     created_by_user_id = db.Column(db.String(36), nullable=True)
 
@@ -121,6 +122,20 @@ class ProductMaster(db.Model):
     def generate_item_id():
         """Generates a unique 6-char hex ID for the product (e.g. A1B2C3)"""
         return secrets.token_hex(3).upper()
+
+class ProductRack(db.Model):
+    """Where an item sits on the shelf at one clinic (e.g. "C2"). One row per
+    item per clinic; each clinic keeps its own rack. Replaces the single
+    ProductMaster.rack_location, which is now only a legacy value copied here
+    on startup (see backfill_product_racks in utils.py)."""
+    __tablename__ = 'product_racks'
+    __table_args__ = (db.UniqueConstraint('product_id', 'location_id', name='uq_product_rack'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.String(10), db.ForeignKey('product_master.id', ondelete='CASCADE'),
+                           nullable=False, index=True)
+    location_id = db.Column(db.Integer, db.ForeignKey('locations.id', ondelete='CASCADE'), nullable=False)
+    rack_location = db.Column(db.String(50), nullable=False)
 
 class InventoryBatch(db.Model):
     """

@@ -239,7 +239,10 @@ export interface InventoryItem {
     hsn_code?: string;
     gst_rate?: number;
     formula?: string;
+    /** This clinic's rack (list filtered to a clinic), else every clinic's as one label. */
     rack_location?: string;
+    /** Rack per clinic: { "<location_id>": "C2" }. */
+    racks?: Record<string, string>;
 }
 
 export interface CreateVisitData {
@@ -542,6 +545,7 @@ export const api = {
         headers: string[];
         known_fields: string[];
         known_clinics: { header: string; location_name: string }[];
+        known_clinic_racks: { header: string; location_name: string }[];
         unknown: string[];
         needs_mapping: boolean;
     }> {
@@ -566,10 +570,14 @@ export const api = {
         clinicMapping?: Record<string, number>,
         defaultMinStock?: number,
         rowDecisions?: Record<string, string>,
+        rackMapping?: Record<string, number>,
     ) {
         const formData = new FormData()
         formData.append('file', file)
         formData.append('mode', mode)
+        if (rackMapping && Object.keys(rackMapping).length > 0) {
+            formData.append('rack_mapping', JSON.stringify(rackMapping))
+        }
         if (rowDecisions && Object.keys(rowDecisions).length > 0) {
             formData.append('row_decisions', JSON.stringify(rowDecisions))
         }
