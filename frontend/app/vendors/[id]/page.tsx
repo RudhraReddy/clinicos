@@ -68,9 +68,9 @@ export default function VendorDetailPage() {
     const [confirmDelete, setConfirmDelete] = useState(false)
     const [deleting, setDeleting] = useState(false)
 
-    // Month filter state
+    // Month filter state - null means show all invoices
     const today = new Date()
-    const [selectedMonth, setSelectedMonth] = useState<Date>(new Date(today.getFullYear(), today.getMonth()))
+    const [selectedMonth, setSelectedMonth] = useState<Date | null>(null)
 
     // Payment modal state
     const [paymentOpen, setPaymentOpen] = useState(false)
@@ -153,8 +153,10 @@ export default function VendorDetailPage() {
 
     const { vendor, summary, invoices, items } = data
 
-    // Filter invoices by selected month
-    const monthInvoices = invoices.filter(inv => isInMonth(inv.invoice_date || inv.upload_date, selectedMonth))
+    // Filter invoices by selected month (or show all if null)
+    const monthInvoices = selectedMonth
+        ? invoices.filter(inv => isInMonth(inv.invoice_date || inv.upload_date, selectedMonth))
+        : invoices
 
     // Calculate month-specific metrics
     const monthMetrics = {
@@ -169,18 +171,29 @@ export default function VendorDetailPage() {
 
     // Format month display
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    const monthDisplay = `${monthNames[selectedMonth.getMonth()]} ${selectedMonth.getFullYear()}`
+    const monthDisplay = selectedMonth ? `${monthNames[selectedMonth.getMonth()]} ${selectedMonth.getFullYear()}` : "All Invoices"
 
     // Navigation handlers
     const prevMonth = () => {
-        const newDate = new Date(selectedMonth)
-        newDate.setMonth(newDate.getMonth() - 1)
-        setSelectedMonth(newDate)
+        if (!selectedMonth) {
+            setSelectedMonth(new Date(today.getFullYear(), today.getMonth()))
+        } else {
+            const newDate = new Date(selectedMonth)
+            newDate.setMonth(newDate.getMonth() - 1)
+            setSelectedMonth(newDate)
+        }
     }
     const nextMonth = () => {
-        const newDate = new Date(selectedMonth)
-        newDate.setMonth(newDate.getMonth() + 1)
-        setSelectedMonth(newDate)
+        if (!selectedMonth) {
+            setSelectedMonth(new Date(today.getFullYear(), today.getMonth()))
+        } else {
+            const newDate = new Date(selectedMonth)
+            newDate.setMonth(newDate.getMonth() + 1)
+            setSelectedMonth(newDate)
+        }
+    }
+    const clearMonth = () => {
+        setSelectedMonth(null)
     }
 
     return (
@@ -258,56 +271,71 @@ export default function VendorDetailPage() {
                         </Button>
 
                         <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" onClick={prevMonth}>
-                            <ChevronLeft className="h-4 w-4" />
-                        </Button>
+                            {selectedMonth ? (
+                                <>
+                                    <Button variant="ghost" size="sm" onClick={prevMonth}>
+                                        <ChevronLeft className="h-4 w-4" />
+                                    </Button>
 
-                        <Select
-                            value={selectedMonth.getMonth().toString()}
-                            onValueChange={(m) => {
-                                const newDate = new Date(selectedMonth)
-                                newDate.setMonth(parseInt(m))
-                                setSelectedMonth(newDate)
-                            }}
-                        >
-                            <SelectTrigger className="w-[110px] h-9">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {monthNames.map((name, idx) => (
-                                    <SelectItem key={idx} value={idx.toString()}>
-                                        {name}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                                    <Select
+                                        value={selectedMonth.getMonth().toString()}
+                                        onValueChange={(m) => {
+                                            const newDate = new Date(selectedMonth)
+                                            newDate.setMonth(parseInt(m))
+                                            setSelectedMonth(newDate)
+                                        }}
+                                    >
+                                        <SelectTrigger className="w-[110px] h-9">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {monthNames.map((name, idx) => (
+                                                <SelectItem key={idx} value={idx.toString()}>
+                                                    {name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
 
-                        <Select
-                            value={selectedMonth.getFullYear().toString()}
-                            onValueChange={(y) => {
-                                const newDate = new Date(selectedMonth)
-                                newDate.setFullYear(parseInt(y))
-                                setSelectedMonth(newDate)
-                            }}
-                        >
-                            <SelectTrigger className="w-[90px] h-9">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {Array.from({length: 5}, (_, i) => {
-                                    const year = new Date().getFullYear() - 2 + i
-                                    return (
-                                        <SelectItem key={year} value={year.toString()}>
-                                            {year}
-                                        </SelectItem>
-                                    )
-                                })}
-                            </SelectContent>
-                        </Select>
+                                    <Select
+                                        value={selectedMonth.getFullYear().toString()}
+                                        onValueChange={(y) => {
+                                            const newDate = new Date(selectedMonth)
+                                            newDate.setFullYear(parseInt(y))
+                                            setSelectedMonth(newDate)
+                                        }}
+                                    >
+                                        <SelectTrigger className="w-[90px] h-9">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {Array.from({length: 5}, (_, i) => {
+                                                const year = new Date().getFullYear() - 2 + i
+                                                return (
+                                                    <SelectItem key={year} value={year.toString()}>
+                                                        {year}
+                                                    </SelectItem>
+                                                )
+                                            })}
+                                        </SelectContent>
+                                    </Select>
 
-                        <Button variant="ghost" size="sm" onClick={nextMonth}>
-                            <ChevronRight className="h-4 w-4" />
-                        </Button>
+                                    <Button variant="ghost" size="sm" onClick={nextMonth}>
+                                        <ChevronRight className="h-4 w-4" />
+                                    </Button>
+
+                                    <Button variant="outline" size="sm" onClick={clearMonth} className="text-xs">
+                                        Clear
+                                    </Button>
+                                </>
+                            ) : (
+                                <>
+                                    <span className="text-sm font-semibold text-muted-foreground">All Invoices</span>
+                                    <Button variant="outline" size="sm" onClick={() => setSelectedMonth(new Date(today.getFullYear(), today.getMonth()))} className="text-xs">
+                                        Select Month
+                                    </Button>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>
