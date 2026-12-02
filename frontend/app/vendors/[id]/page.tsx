@@ -3,13 +3,16 @@
 import { useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { ArrowLeft, Loader2, Menu, Pencil, Trash2, ChevronLeft, ChevronRight } from "lucide-react"
+import { ArrowLeft, Loader2, Menu, Pencil, Trash2, ChevronLeft, ChevronRight, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { useMenu } from "@/components/layout/AppShell"
 import { VendorFormDialog, apiErrorMessage } from "@/components/VendorFormDialog"
 import { useAuth } from "@/lib/auth_context"
@@ -68,6 +71,15 @@ export default function VendorDetailPage() {
     // Month filter state
     const today = new Date()
     const [selectedMonth, setSelectedMonth] = useState<Date>(new Date(today.getFullYear(), today.getMonth()))
+
+    // Payment modal state
+    const [paymentOpen, setPaymentOpen] = useState(false)
+    const [selectedInvoices, setSelectedInvoices] = useState<Set<string>>(new Set())
+    const [amountPaid, setAmountPaid] = useState("")
+    const [paidDate, setPaidDate] = useState(today.toISOString().split('T')[0])
+    const [balanceUnpaid, setBalanceUnpaid] = useState(false)
+    const [pendingInvoiceId, setPendingInvoiceId] = useState("")
+    const [submitting, setSubmitting] = useState(false)
 
     const load = async () => {
         try {
@@ -228,8 +240,14 @@ export default function VendorDetailPage() {
                         <TabsTrigger value="items">Items ({items.length})</TabsTrigger>
                     </TabsList>
 
-                    {/* Month/Year Picker - Inline with Tabs */}
-                    <div className="flex items-center gap-2 ml-auto">
+                    {/* Paid Button + Month/Year Picker */}
+                    <div className="flex items-center gap-3 ml-auto">
+                        <Button size="sm" onClick={() => setPaymentOpen(true)}>
+                            <Check className="h-4 w-4 mr-1" />
+                            Mark Paid
+                        </Button>
+
+                        <div className="flex items-center gap-2">
                         <Button variant="ghost" size="sm" onClick={prevMonth}>
                             <ChevronLeft className="h-4 w-4" />
                         </Button>
@@ -280,6 +298,7 @@ export default function VendorDetailPage() {
                         <Button variant="ghost" size="sm" onClick={nextMonth}>
                             <ChevronRight className="h-4 w-4" />
                         </Button>
+                        </div>
                     </div>
                 </div>
 
@@ -394,6 +413,180 @@ export default function VendorDetailPage() {
                     )}
                 </TabsContent>
             </Tabs>
+
+            {/* Payment Modal */}
+            <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
+                <DialogContent className="max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle>Mark Invoices as Paid</DialogTitle>
+                    </DialogHeader>
+
+                    <div className="space-y-4">
+                        {/* Invoice Selection */}
+                        <div>
+                            <Label className="text-sm font-medium mb-2 block">Select Invoices</Label>
+                            <div className="border rounded-lg p-3 max-h-[200px] overflow-y-auto space-y-2">
+                                {monthInvoices.map(inv => (
+                                    <label key={inv.invoice_number} className="flex items-center gap-3 p-2 hover:bg-muted rounded cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedInvoices.has(inv.invoice_number)}
+                                            onChange={(e) => {
+                                                const next = new Set(selectedInvoices)
+                                                if (e.target.checked) next.add(inv.invoice_number)
+                                                else next.delete(inv.invoice_number)
+                                                setSelectedInvoices(next)
+                                            }}
+                                            className="h-4 w-4"
+                                        />
+                                        <span className="text-sm flex-1">{inv.invoice_number}</span>
+                                        <span className="text-sm text-muted-foreground">{formatINR(inv.total_amount)}</span>
+                                    </label>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Summary */}
+                        {selectedInvoices.size > 0 && (
+                            <div className="bg-muted p-3 rounded-lg space-y-2">
+                                <div className="flex justify-between text-sm">
+                                    <span>Total Amount:</span>
+                                    <span className="font-medium">
+                                        {formatINR(Array.from(selectedInvoices).reduce((sum, id) => {
+                                            const inv = monthInvoices.find(i => i.invoice_number === id)
+                                            return sum + (inv?.total_amount || 0)
+                                        }, 0))}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between text-sm">
+                                    <span>Amount Paid:</span>
+                                    <span className="font-medium">{formatINR(parseFloat(amountPaid) || 0)}</span>
+                                </div>
+                                <div className="flex justify-between text-sm border-t pt-2">
+                                    <span>Balance/Discount:</span>
+                                    <span className={`font-medium ${(Array.from(selectedInvoices).reduce((sum, id) => {
+                                        const inv = monthInvoices.find(i => i.invoice_number === id)
+                                        return sum + (inv?.total_amount || 0)
+                                    }, 0) - (parseFloat(amountPaid) || 0)) > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                                        {formatINR(Array.from(selectedInvoices).reduce((sum, id) => {
+                                            const inv = monthInvoices.find(i => i.invoice_number === id)
+                                            return sum + (inv?.total_amount || 0)
+                                        }, 0) - (parseFloat(amountPaid) || 0))}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Payment Details */}
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Label htmlFor="paidDate">Paid Date</Label>
+                                <Input
+                                    id="paidDate"
+                                    type="date"
+                                    value={paidDate}
+                                    onChange={(e) => setPaidDate(e.target.value)}
+                                />
+                            </div>
+                            <div>
+                                <Label htmlFor="amountPaid">Amount Paid</Label>
+                                <Input
+                                    id="amountPaid"
+                                    type="number"
+                                    step="0.01"
+                                    value={amountPaid}
+                                    onChange={(e) => setAmountPaid(e.target.value)}
+                                    placeholder="0.00"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Balance Option */}
+                        {selectedInvoices.size > 0 && (Array.from(selectedInvoices).reduce((sum, id) => {
+                            const inv = monthInvoices.find(i => i.invoice_number === id)
+                            return sum + (inv?.total_amount || 0)
+                        }, 0) - (parseFloat(amountPaid) || 0)) !== 0 && (
+                            <div className="border rounded-lg p-3 space-y-3">
+                                <label className="flex items-center gap-3 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={balanceUnpaid}
+                                        onChange={(e) => setBalanceUnpaid(e.target.checked)}
+                                        className="h-4 w-4"
+                                    />
+                                    <span className="text-sm font-medium">Balance is Unpaid (Need to pay later)</span>
+                                </label>
+
+                                {balanceUnpaid && (
+                                    <div>
+                                        <Label htmlFor="pendingInvoice">Which invoice does the balance apply to?</Label>
+                                        <Select value={pendingInvoiceId} onValueChange={setPendingInvoiceId}>
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Select invoice..." />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {Array.from(selectedInvoices).map(id => (
+                                                    <SelectItem key={id} value={id}>{id}</SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                )}
+
+                                {!balanceUnpaid && (
+                                    <p className="text-sm text-green-700 dark:text-green-400">
+                                        ✓ Balance will be treated as discount. All invoices will be marked as fully paid.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => {
+                            setPaymentOpen(false)
+                            setSelectedInvoices(new Set())
+                            setAmountPaid("")
+                            setPaidDate(today.toISOString().split('T')[0])
+                            setBalanceUnpaid(false)
+                            setPendingInvoiceId("")
+                        }}>
+                            Cancel
+                        </Button>
+                        <Button
+                            onClick={async () => {
+                                setSubmitting(true)
+                                try {
+                                    await api.markInvoicesPaid({
+                                        invoice_numbers: Array.from(selectedInvoices),
+                                        paid_date: paidDate,
+                                        amount_paid: parseFloat(amountPaid),
+                                        payment_mode: 'cash',
+                                        balance_unpaid: balanceUnpaid,
+                                        pending_invoice_number: pendingInvoiceId || undefined,
+                                    })
+                                    toast.success(`Marked ${selectedInvoices.size} invoice(s) as paid`)
+                                    setPaymentOpen(false)
+                                    setSelectedInvoices(new Set())
+                                    setAmountPaid("")
+                                    setPaidDate(today.toISOString().split('T')[0])
+                                    setBalanceUnpaid(false)
+                                    setPendingInvoiceId("")
+                                    load()
+                                } catch (err) {
+                                    toast.error(apiErrorMessage(err, "Could not mark invoices as paid"))
+                                } finally {
+                                    setSubmitting(false)
+                                }
+                            }}
+                            disabled={selectedInvoices.size === 0 || !amountPaid || submitting}
+                        >
+                            {submitting && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+                            Mark as Paid
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <VendorFormDialog
                 open={editing}

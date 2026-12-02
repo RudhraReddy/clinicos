@@ -496,3 +496,98 @@ def merge_vendors():
         'message': f"Merged {len(others)} vendor(s) into {keep.name} ({moved} invoice(s) moved)",
         'vendor': _vendor_dict(keep),
     }), 200
+
+
+@vendors.route('/vendors/pay-invoices', methods=['POST'])
+@require_auth
+def pay_invoices():
+    """Mark one or more invoices as paid. Handles full payment, partial payment
+    with discount, and partial payment with pending balance on a specific invoice."""
+    data = request.get_json() or {}
+
+    try:
+        invoice_numbers = data.get('invoice_numbers', [])
+        if not invoice_numbers or not isinstance(invoice_numbers, list):
+            return jsonify({'error': 'invoice_numbers must be a non-empty list'}), 400
+
+        paid_date_str = data.get('paid_date')
+        if not paid_date_str:
+            return jsonify({'error': 'paid_date is required'}), 400
+
+        try:
+            from datetime import datetime
+            paid_date = datetime.strptime(paid_date_str, '%Y-%m-%d').date()
+        except ValueError:
+            return jsonify({'error': 'paid_date must be in YYYY-MM-DD format'}), 400
+
+        amount_paid = data.get('amount_paid')
+        if amount_paid is None:
+            return jsonify({'error': 'amount_paid is required'}), 400
+        try:
+            amount_paid = Decimal(str(amount_paid))
+        except:
+            return jsonify({'error': 'amount_paid must be a number'}), 400
+
+        payment_mode = data.get('payment_mode', 'cash')
+        if payment_mode not in ('cash', 'upi'):
+            return jsonify({'error': 'payment_mode must be "cash" or "upi"'}), 400
+
+        balance_unpaid = data.get('balance_unpaid', False)
+        pending_invoice_number = data.get('pending_invoice_number')
+
+        # Find all selected invoices
+        invoices = PurchaseInvoice.query.filter(
+            PurchaseInvoice.invoice_number.in_(invoice_numbers)
+        ).all()
+
+        if len(invoices) != len(invoice_numbers):
+            return jsonify({'error': 'Some invoices not found'}), 404
+
+        # Calculate totals
+        total_amount = sum(Decimal(str(inv.total_amount or 0)) for inv in invoices)
+        balance = total_amount - amount_paid
+
+        # Mark all selected invoices as paid
+        for inv in invoices:
+            inv.paid_date = paid_date
+            inv.payment_mode = payment_mode
+
+        # Handle pending balance
+        if balance_unpaid and balance > 0:
+            if not pending_invoice_number:
+                return jsonify({'error': 'pending_invoice_number is required when balance_unpaid is true'}), 400
+
+            pending_inv = next((inv for inv in invoices if inv.invoice_number == pending_invoice_number), None)
+            if not pending_inv:
+                return jsonify({'error': f'pending_invoice_number {pending_invoice_number} not found in selected invoices'}), 400
+
+            # Create a new invoice for the pending balance
+            pending_inv_number = pending_invoice_number + "-BALANCE"
+            new_inv = PurchaseInvoice(
+                invoice_number=pending_inv_number,
+                vendor_id=pending_inv.vendor_id,
+                vendor_name=pending_inv.vendor_name,
+                gst_number=pending_inv.gst_number,
+                total_amount=balance,
+                invoice_date=pending_inv.invoice_date,
+                upload_date=pending_inv.upload_date,
+                source=pending_inv.source,
+                location=pending_inv.location,
+                location_id=pending_inv.location_id,
+                created_by_user_id=g.current_user.get('user_id'),
+                paid_date=None,
+                payment_mode=None,
+            )
+            db.session.add(new_inv)
+
+        db.session.commit()
+
+        return jsonify({
+            'message': f'Marked {len(invoices)} invoice(s) as paid',
+            'invoices_updated': len(invoices),
+            'balance_amount': float(balance) if balance_unpaid and balance > 0 else None,
+        }), 200
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500

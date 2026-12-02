@@ -660,6 +660,20 @@ export const api = {
         return fetchApi(`/api/vendors/${id}`, { method: 'DELETE' });
     },
 
+    async markInvoicesPaid(params: {
+        invoice_numbers: string[];
+        paid_date: string;
+        amount_paid: number;
+        payment_mode: 'cash' | 'upi';
+        balance_unpaid: boolean;
+        pending_invoice_number?: string;
+    }): Promise<{ message: string; invoices_updated: number; balance_amount?: number }> {
+        return fetchApi('/api/vendors/pay-invoices', {
+            method: 'POST',
+            body: JSON.stringify(params),
+        });
+    },
+
     async getInvoices(locationId?: number): Promise<any[]> {
         const qs = locationId ? `?location_id=${locationId}` : ''
         return fetchApi(`/api/inventory/invoices${qs}`);
