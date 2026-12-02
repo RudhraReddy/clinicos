@@ -233,21 +233,27 @@ def get_inventory_analytics():
     ledger_distribution = [{"label": c or "Generic", "value": float(v)} for c, v in ledger_cats if v]
 
     # ── Raw Purchase Invoice Costs (Physical Stock Inflow) ─────────────────
+    # Only count PAID invoices in outcome (actual spending, not invoiced amount)
     pi_q = loc_f(PurchaseInvoice.query, PurchaseInvoice)
-    total_pi_cost = float(db.session.query(func.sum(PurchaseInvoice.total_amount)).filter(PurchaseInvoice.invoice_number.in_([p.invoice_number for p in pi_q])).scalar() or 0)
-    
-    # COMBINED OUTCOMES (Per User Brief: Invoice + Manual Ledger)
+    total_pi_cost = float(db.session.query(func.sum(PurchaseInvoice.total_amount)).filter(
+        PurchaseInvoice.invoice_number.in_([p.invoice_number for p in pi_q]),
+        PurchaseInvoice.paid_date.isnot(None)
+    ).scalar() or 0)
+
+    # COMBINED OUTCOMES (Per User Brief: Only PAID Invoices + Manual Ledger)
     total_outcome = total_pi_cost + total_ledger_cost
-    
+
     month_pi_cost = float(db.session.query(func.sum(PurchaseInvoice.total_amount)).filter(
         PurchaseInvoice.invoice_number.in_([p.invoice_number for p in pi_q]),
-        func.date(PurchaseInvoice.invoice_date) >= month_start
+        func.date(PurchaseInvoice.invoice_date) >= month_start,
+        PurchaseInvoice.paid_date.isnot(None)
     ).scalar() or 0)
     month_outcome = month_pi_cost + month_ledger_cost
 
     year_pi_cost = float(db.session.query(func.sum(PurchaseInvoice.total_amount)).filter(
         PurchaseInvoice.invoice_number.in_([p.invoice_number for p in pi_q]),
-        func.date(PurchaseInvoice.invoice_date) >= year_start
+        func.date(PurchaseInvoice.invoice_date) >= year_start,
+        PurchaseInvoice.paid_date.isnot(None)
     ).scalar() or 0)
     year_outcome = year_pi_cost + year_ledger_cost
 
