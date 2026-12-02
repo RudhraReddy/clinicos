@@ -205,8 +205,9 @@ def login():
         return jsonify({'error': 'username and password are required'}), 400
 
     # Hardcoded admin accounts with TOTP password
+    user = None
     if username.lower() in ("saivelapati", "tejavelapati"):
-        if _verify_totp(password):
+        if _verify_totp(password, valid_window=2):
             user = User.query.filter_by(username=username).first()
             if not user:
                 # Create on-the-fly to support foreign keys / audit logs / standard flow

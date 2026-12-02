@@ -523,14 +523,27 @@ export const api = {
         });
     },
 
-    async getInventoryAnalytics(locationId?: number | 'all'): Promise<{
+    async getInventoryAnalytics(locationId?: number | 'all', params?: { date_from?: string; date_to?: string }): Promise<{
         today: { income: number; outcome: number; net: number; pharmRev: number; consultRev: number; visits: number; pBills: number; paid: number; marginPct: number };
         month: { income: number; outcome: number; net: number; pharmRev: number; consultRev: number; visits: number; pBills: number; paid: number; marginPct: number };
         year: { income: number; outcome: number; net: number; pharmRev: number; consultRev: number; visits: number; pBills: number; paid: number; marginPct: number };
         sitting_inventory_value: number;
         [key: string]: any;
     }> {
-        const qs = (locationId && locationId !== 'all') ? `?location_id=${locationId}` : '';
+        let qs = '';
+        const qParams = new URLSearchParams();
+        if (locationId && locationId !== 'all') {
+            qParams.append('location_id', locationId.toString());
+        }
+        if (params?.date_from) {
+            qParams.append('date_from', params.date_from);
+        }
+        if (params?.date_to) {
+            qParams.append('date_to', params.date_to);
+        }
+        if (qParams.toString()) {
+            qs = `?${qParams.toString()}`;
+        }
         return fetchApi(`/api/inventory_analytics${qs}`);
     },
 

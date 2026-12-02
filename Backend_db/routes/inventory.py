@@ -195,6 +195,21 @@ def get_inventory_analytics():
         filter_location_id = int(location_id_param)
 
     today = get_ist_now().date()
+
+    # Support optional custom date range (YYYY-MM-DD format)
+    date_from = request.args.get('date_from')
+    date_to = request.args.get('date_to')
+
+    custom_date_from = None
+    custom_date_to = None
+    if date_from and date_to:
+        try:
+            custom_date_from = datetime.strptime(date_from, '%Y-%m-%d').date()
+            custom_date_to = datetime.strptime(date_to, '%Y-%m-%d').date()
+        except ValueError:
+            pass
+
+    # Default ranges
     month_start = today.replace(day=1)
     year_start = today.replace(month=1, day=1)
 
@@ -404,7 +419,50 @@ def get_inventory_analytics():
         'amount': float(h[3] or 0)
     } for h in inv_history_q]
 
-    return jsonify({
+    # Calculate custom date range if provided
+    custom_data = None
+    if custom_date_from and custom_date_to:
+        # Invoices
+        custom_pi_cost = float(db.session.query(func.sum(PurchaseInvoice.total_amount)).filter(
+            PurchaseInvoice.invoice_number.in_([p.invoice_number for p in pi_q]),
+            func.date(PurchaseInvoice.invoice_date) >= custom_date_from,
+            func.date(PurchaseInvoice.invoice_date) <= custom_date_to,
+            PurchaseInvoice.paid_date.isnot(None)
+        ).scalar() or 0)
+
+        # Ledger
+        custom_ledger_base = db.session.query(ExpenseLedger).filter(
+            ExpenseLedger.id.in_([x.id for x in ledger_base]),
+            func.date(ExpenseLedger.created_at) >= custom_date_from,
+            func.date(ExpenseLedger.created_at) <= custom_date_to
+        ).all()
+        custom_ledger_cost = sum(e.amount or 0 for e in custom_ledger_base)
+        custom_outcome = custom_pi_cost + custom_ledger_cost
+
+        # Medicine revenue
+        custom_med_rev = float(db.session.query(func.sum(BillItem.total_value)).join(Bill).filter(
+            Bill.invoice_id.in_(bill_ids),
+            func.date(Bill.created_at) >= custom_date_from,
+            func.date(Bill.created_at) <= custom_date_to
+        ).scalar() or 0)
+
+        # Visit fees
+        custom_visit_fees = float(db.session.query(func.sum(Visit.amount_paid)).filter(
+            Visit.visit_id.in_(v_ids),
+            func.date(Visit.created_at) >= custom_date_from,
+            func.date(Visit.created_at) <= custom_date_to
+        ).scalar() or 0)
+
+        custom_income = custom_med_rev + custom_visit_fees
+        custom_data = {
+            'income': custom_income,
+            'outcome': custom_outcome,
+            'net': custom_income - custom_outcome,
+            'pharmRev': custom_med_rev,
+            'consultRev': custom_visit_fees,
+        }
+
+    response_data = {
         # Master Dimension Splits ready for direct frontend feeding
         'all': {
             'income': total_income,
@@ -435,7 +493,7 @@ def get_inventory_analytics():
             'pharmRev': today_med_rev,
             'consultRev': today_visit_fees,
         },
-        
+
         # Specific Detailed Breakdowns
         'ledger_expense_pie': ledger_distribution,
         'sitting_inventory_value': total_current_value,
@@ -449,13 +507,19 @@ def get_inventory_analytics():
         'expiring_soon': expiring_soon,
         'expired': expired,
         'invoice_history': invoice_history,
-        
+
         # Backwards compatibility hooks (legacy items just in case other pages read them)
         'total_purchase_cost': total_pi_cost,
         'medicine_revenue': total_med_rev,
         'total_visits': total_visits_count,
         'visit_fees_collected': total_visit_fees,
-    }), 200
+    }
+
+    # Add custom date range data if provided
+    if custom_data:
+        response_data['custom'] = custom_data
+
+    return jsonify(response_data), 200
 
 @inventory.route('/inventory/<string:product_id>/history', methods=['GET'])
 @require_auth

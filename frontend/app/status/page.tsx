@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { DatePickerWithRange } from "@/components/ui/date-range-picker"
 import { cn } from "@/lib/utils"
 import { api } from "@/lib/api"
 
@@ -31,11 +32,12 @@ export default function StatusPage() {
   const [period, setPeriod] = useState("month")
   const [viewMode, setViewMode] = useState("money") // New: money | inventory
   const [alertTab, setAlertTab] = useState("all") // Current sub-alert filter in inventory
+  const [dateRange, setDateRange] = useState<{ from: Date; to: Date } | undefined>()
 
   const handleViewChange = (val: string) => {
     setViewMode(val)
     // Auto fallback if current period is not allowed in inventory mode
-    if (val === "inventory" && (period === "day" || period === "week")) {
+    if (val === "inventory" && period === "day") {
       setPeriod("month")
     }
   }
@@ -56,7 +58,17 @@ export default function StatusPage() {
   const fetchData = async () => {
     setIsLoading(true)
     try {
-      const analytics = await api.getInventoryAnalytics(loc)
+      let params: any = { location_id: loc === 'all' ? 'all' : loc }
+
+      // Add date range if custom range is selected
+      if (dateRange?.from && dateRange?.to) {
+        const fromStr = dateRange.from.toISOString().split('T')[0]
+        const toStr = dateRange.to.toISOString().split('T')[0]
+        params.date_from = fromStr
+        params.date_to = toStr
+      }
+
+      const analytics = await api.getInventoryAnalytics(loc, params)
       const ledgerData = await api.getLedger(loc)
       setApiData(analytics)
       setLedger(ledgerData)
@@ -70,13 +82,16 @@ export default function StatusPage() {
   // Refetch on filter change
   useEffect(() => {
     fetchData()
-  }, [loc])
+  }, [loc, dateRange])
 
   // Fallback empty state while loading or error
   const defaultSlice = { income: 0, outcome: 0, net: 0, pharmRev: 0, consultRev: 0, visits: 0, pBills: 0, paid: 0, marginPct: 0 }
-  
-  // Extract specific slice (handling "day" mapping to "today" in backend key)
-  const backendKey = period === "day" ? "today" : period
+
+  // Extract specific slice (handling "day" mapping to "today" in backend key, and custom date range)
+  let backendKey = period === "day" ? "today" : period
+  if (dateRange?.from && dateRange?.to) {
+    backendKey = "custom"
+  }
   const sliceData = apiData ? (apiData[backendKey] || defaultSlice) : defaultSlice
   
   // Computed values for logic stability
@@ -219,18 +234,27 @@ export default function StatusPage() {
         </div>
 
         {/* Timeline Switcher */}
-        <Tabs value={period} onValueChange={setPeriod} className={cn(
-          "bg-slate-100 dark:bg-muted/40 p-1 rounded-full transition-all duration-300",
-          viewMode === "inventory" && "opacity-40 pointer-events-none select-none grayscale blur-[0.5px]"
-        )}>
-          <TabsList className="h-8 bg-transparent border-0 space-x-1">
-            {["day", "week", "month", "year", "all"].map(p => (
-              <TabsTrigger key={p} value={p} className="text-xs font-extrabold rounded-full h-6 px-4 capitalize transition-all data-[state=active]:bg-white dark:data-[state=active]:bg-muted">
-                {p === "all" ? "All Time" : p}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <div className="flex items-center gap-3">
+          <Tabs value={period} onValueChange={setPeriod} className={cn(
+            "bg-slate-100 dark:bg-muted/40 p-1 rounded-full transition-all duration-300"
+          )}>
+            <TabsList className="h-8 bg-transparent border-0 space-x-1">
+              {["day", "month", "year", "all"].map(p => (
+                <TabsTrigger key={p} value={p} className="text-xs font-extrabold rounded-full h-6 px-4 capitalize transition-all data-[state=active]:bg-white dark:data-[state=active]:bg-muted">
+                  {p === "all" ? "All Time" : p}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+
+          {/* Date Range Picker */}
+          <DatePickerWithRange
+            date={dateRange}
+            setDate={setDateRange}
+            placeholder="Select date range"
+            className="w-auto"
+          />
+        </div>
 
         {/* View Switcher Toggle: MONEY VS INVENTORY */}
         <div className="bg-slate-100 dark:bg-muted/40 p-1 rounded-lg flex gap-1">
