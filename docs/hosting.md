@@ -5,10 +5,9 @@ Source of truth for the setup is [`render.yaml`](../render.yaml) at the repo roo
 
 > **Last reviewed:** 2026-11-02
 >
-> **⛔ OFFLINE since 2026-11-02.** Every Render resource below was deleted. The database was
-> backed up first (verified) to `~/clinicos-backup-2026-11-02/`; uploaded images were not kept.
-> This document describes the setup as it was. To bring it back,
-> follow [`hosting-shutdown-and-restore.md`](hosting-shutdown-and-restore.md).
+> **Back online since 2026-11-03.** The site was shut down on 2026-11-02 and recreated the next day,
+> with data restored from the 2026-11-02 backup (old invoice photo files were not kept). See
+> [`hosting-shutdown-and-restore.md`](hosting-shutdown-and-restore.md).
 
 ---
 
@@ -25,7 +24,7 @@ ClinicOS runs entirely on **[Render](https://render.com)**. The setup has four p
 
 **Live URLs**
 - Website: https://clinicos-frontend.onrender.com
-- API: https://clinicos-api-69mw.onrender.com (staff never visit this directly)
+- API: https://clinicos-api-95or.onrender.com (staff never visit this directly)
 
 **GitHub repo:** `RudhraReddy/clinicos`. Render watches the `main` branch.
 
@@ -184,14 +183,14 @@ unused and should be deleted by hand.
 ### `clinicos-frontend`
 | Variable | Value |
 |---|---|
-| `BACKEND_URL` | `https://clinicos-api-69mw.onrender.com` |
+| `BACKEND_URL` | `https://clinicos-api-95or.onrender.com` |
 | `NODE_VERSION` | `20` |
 
 ### Local development (for comparison)
 | | Production (Render) | Local |
 |---|---|---|
 | Frontend | `clinicos-frontend.onrender.com` | `localhost:3000` (`npm run dev`) |
-| API | `clinicos-api-69mw.onrender.com` | `127.0.0.1:5000` (`python app.py`) |
+| API | `clinicos-api-95or.onrender.com` | `127.0.0.1:5000` (`python app.py`) |
 | DB | Render Postgres | local Postgres `clinic_db` |
 | Uploads | `/var/data/clinic_uploads` | `/media/fia/External/data/images` |
 | Config | Render env vars | `Backend_db/.env`, `frontend/.env.local` |

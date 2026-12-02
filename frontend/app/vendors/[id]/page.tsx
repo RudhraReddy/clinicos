@@ -242,9 +242,19 @@ export default function VendorDetailPage() {
 
                     {/* Paid Button + Month/Year Picker */}
                     <div className="flex items-center gap-3 ml-auto">
-                        <Button size="sm" onClick={() => setPaymentOpen(true)}>
+                        <Button
+                            size="sm"
+                            onClick={() => {
+                                if (selectedInvoices.size === 0) {
+                                    toast.error("Please select at least one invoice")
+                                    return
+                                }
+                                setPaymentOpen(true)
+                            }}
+                            disabled={selectedInvoices.size === 0}
+                        >
                             <Check className="h-4 w-4 mr-1" />
-                            Mark Paid
+                            Mark Paid ({selectedInvoices.size})
                         </Button>
 
                         <div className="flex items-center gap-2">
@@ -312,6 +322,20 @@ export default function VendorDetailPage() {
                                     <Table>
                                         <TableHeader>
                                             <TableRow>
+                                                <TableHead className="w-10">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={monthInvoices.length > 0 && monthInvoices.every(inv => selectedInvoices.has(inv.invoice_number))}
+                                                        onChange={(e) => {
+                                                            if (e.target.checked) {
+                                                                setSelectedInvoices(new Set(monthInvoices.map(inv => inv.invoice_number)))
+                                                            } else {
+                                                                setSelectedInvoices(new Set())
+                                                            }
+                                                        }}
+                                                        aria-label="Select all invoices"
+                                                    />
+                                                </TableHead>
                                                 <TableHead>Invoice no</TableHead>
                                                 <TableHead>Date</TableHead>
                                                 <TableHead>Clinic</TableHead>
@@ -328,9 +352,23 @@ export default function VendorDetailPage() {
                                                 return (
                                                 <TableRow
                                                     key={inv.invoice_number}
-                                                    className="cursor-pointer"
+                                                    className={selectedInvoices.has(inv.invoice_number) ? "bg-primary/5" : "cursor-pointer hover:bg-muted/50"}
                                                     onClick={() => router.push(`/inventory/history/${encodeURIComponent(inv.invoice_number)}`)}
                                                 >
+                                                    <TableCell className="w-10" onClick={(e) => e.stopPropagation()}>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedInvoices.has(inv.invoice_number)}
+                                                            onChange={(e) => {
+                                                                e.stopPropagation()
+                                                                const next = new Set(selectedInvoices)
+                                                                if (e.target.checked) next.add(inv.invoice_number)
+                                                                else next.delete(inv.invoice_number)
+                                                                setSelectedInvoices(next)
+                                                            }}
+                                                            aria-label={`Select ${inv.invoice_number}`}
+                                                        />
+                                                    </TableCell>
                                                     <TableCell className="font-medium">{inv.invoice_number}</TableCell>
                                                     <TableCell>{formatDate(inv.invoice_date || inv.upload_date)}</TableCell>
                                                     <TableCell className="text-muted-foreground">{inv.location_name || "—"}</TableCell>
@@ -361,7 +399,7 @@ export default function VendorDetailPage() {
                         </CardContent>
                     </Card>
                     {monthInvoices.length > 0 && (
-                        <p className="text-xs text-muted-foreground mt-2">Open an invoice to mark it paid.</p>
+                        <p className="text-xs text-muted-foreground mt-2">Select invoices with checkboxes and click "Mark Paid" to record payment.</p>
                     )}
                 </TabsContent>
 
@@ -422,27 +460,22 @@ export default function VendorDetailPage() {
                     </DialogHeader>
 
                     <div className="space-y-4">
-                        {/* Invoice Selection */}
+                        {/* Selected Invoices Summary */}
                         <div>
-                            <Label className="text-sm font-medium mb-2 block">Select Invoices</Label>
+                            <Label className="text-sm font-medium mb-2 block">Selected Invoices ({selectedInvoices.size})</Label>
                             <div className="border rounded-lg p-3 max-h-[200px] overflow-y-auto space-y-2">
-                                {monthInvoices.map(inv => (
-                                    <label key={inv.invoice_number} className="flex items-center gap-3 p-2 hover:bg-muted rounded cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={selectedInvoices.has(inv.invoice_number)}
-                                            onChange={(e) => {
-                                                const next = new Set(selectedInvoices)
-                                                if (e.target.checked) next.add(inv.invoice_number)
-                                                else next.delete(inv.invoice_number)
-                                                setSelectedInvoices(next)
-                                            }}
-                                            className="h-4 w-4"
-                                        />
-                                        <span className="text-sm flex-1">{inv.invoice_number}</span>
-                                        <span className="text-sm text-muted-foreground">{formatINR(inv.total_amount)}</span>
-                                    </label>
-                                ))}
+                                {Array.from(selectedInvoices).map(invNum => {
+                                    const inv = monthInvoices.find(i => i.invoice_number === invNum)
+                                    return inv ? (
+                                        <div key={inv.invoice_number} className="flex items-center gap-3 p-2 bg-muted rounded">
+                                            <span className="text-sm flex-1 font-medium">{inv.invoice_number}</span>
+                                            <span className="text-sm text-muted-foreground">{formatINR(inv.total_amount)}</span>
+                                        </div>
+                                    ) : null
+                                })}
+                                {selectedInvoices.size === 0 && (
+                                    <p className="text-sm text-muted-foreground">No invoices selected</p>
+                                )}
                             </div>
                         </div>
 

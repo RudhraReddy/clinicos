@@ -1,6 +1,13 @@
 # Shutdown & Restore Runbook
 
-**Status:** ClinicOS was **taken offline on 2026-11-02** at the owner's request, to stop paying
+**Status (2026-11-03): back online.** Restored by following Part C below. New API URL
+`https://clinicos-api-95or.onrender.com`; the frontend kept `https://clinicos-frontend.onrender.com`.
+While the database was restored, `pg_restore --clean` failed on `users` (an FK ordering conflict
+with the fresh empty schema the API had just created), so the reliable method is
+`DROP SCHEMA public CASCADE; CREATE SCHEMA public;` and then a plain `pg_restore` (no `--clean`),
+with the API suspended. Part C step 4 below is updated to match.
+
+**History:** ClinicOS was **taken offline on 2026-11-02** at the owner's request, to stop paying
 for hosting. Every Render resource was deleted.
 
 - **The database was fully backed up first and the backup was checked:** all 16 tables restore
@@ -144,17 +151,16 @@ The restore in step 4 replaces it.
 2. Copy the new database's **External Database URL** from `clinicos-db` → Info → Connections.
    (If the connection is refused, add your IP under that database's Networking → Inbound IP
    Restrictions.)
-3. Restore, using the Postgres 18 Docker image so the client version matches:
+3. Restore, using the Postgres 18 Docker image so the client version matches. First wipe the
+   empty schema the API created, then restore. (`pg_restore --clean` fails on `users` because of
+   FK ordering.)
    ```bash
    docker run --rm -e PGURL="<new-external-db-url>" \
-     -v ~/clinicos-backup-2026-11-02:/backup:ro postgres:18 \
-     bash -c 'pg_restore --clean --if-exists --no-owner --no-privileges \
-              -d "$PGURL?sslmode=require" /backup/clinic_db.dump'
+     -v ~/clinicos-backup-2026-11-02:/backup:ro postgres:18 bash -c '
+       psql "$PGURL?sslmode=require" -c "DROP SCHEMA public CASCADE" -c "CREATE SCHEMA public"
+       pg_restore --no-owner --no-privileges --exit-on-error -d "$PGURL?sslmode=require" /backup/clinic_db.dump'
    ```
-   `--clean --if-exists` drops the empty tables the API just created and replaces them with the
-   backed-up ones. `--no-owner` matters because the new database user may have a different name.
-   A few warnings about ownership or extensions are harmless. Real errors mention a specific
-   table.
+   `--no-owner` matters because the new database user may have a different name.
 4. Check the counts against the table in Part A:
    ```bash
    docker run --rm -e PGURL="<new-external-db-url>" postgres:18 \

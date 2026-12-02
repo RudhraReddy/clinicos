@@ -207,22 +207,21 @@ Other models: `InventoryHistory` (audit log), `PatientImage` (with tags), `Presc
 
 ## Deployment
 
-> **OFFLINE since 2026-11-02.** All Render resources were deleted at the owner's request; the DB was backed up first (verified) to `~/clinicos-backup-2026-11-02/` (not in git); uploaded invoice images were not kept. The URLs/plans below describe the setup as it was. To bring it back: [`docs/hosting-shutdown-and-restore.md`](docs/hosting-shutdown-and-restore.md).
+> **Restored 2026-11-03** after a brief shutdown (2026-11-02): resources recreated from `render.yaml`, DB restored from the verified 2026-11-02 backup (`~/clinicos-backup-2026-11-02/`, not in git). The 87 old purchase-invoice photo files were not kept, so their image links are dead. Shutdown/restore runbook: [`docs/hosting-shutdown-and-restore.md`](docs/hosting-shutdown-and-restore.md).
 
 Full hosting write-up (how services connect, schema-change rules, data-safety pitfalls, common tasks): [`docs/hosting.md`](docs/hosting.md).
 
 ### Architecture
 
-Production stack, projected ~$15/month (Render Hobby workspace):
+Production stack, ~$22–24/month (Render Hobby workspace):
 
 | Service | Platform | Plan | RAM | Cost |
 |---|---|---|---|---|
 | `clinicos-api` | Render | Starter Python web | 512MB | $7/mo |
 | `clinicos-frontend` | Render | Starter Node web | 512MB | $7/mo |
-| `clinicos-db` | Render | **Free** PostgreSQL (256MB, 1GB storage) | — | $0 → **must upgrade to $7/mo** |
+| `clinicos-db` | Render | Basic-256mb PostgreSQL (pinned via `plan:` in render.yaml) | 256MB | ~$7/mo |
 | `clinic-uploads` disk | Render | 10GB persistent (attached to clinicos-api) | — | $1/mo |
 
-> **URGENT — action needed:** `clinicos-db` was on the **Free plan** with an auto-deletion date of **2026-05-29**, which has now passed. Whether it was upgraded to Starter ($7/mo) before that date or the database (and all data) was actually deleted has **not been verified** — check the live Render dashboard before assuming either outcome, and upgrade immediately if it's still on Free.
 
 ### Render
 
@@ -230,12 +229,12 @@ Configured via `render.yaml` (root of repo). Deployed automatically on push to `
 
 **Live URLs:**
 - Frontend: `https://clinicos-frontend.onrender.com`
-- API: `https://clinicos-api-69mw.onrender.com`
+- API: `https://clinicos-api-95or.onrender.com`
 
 Notes:
 - Both web services (`clinicos-api`, `clinicos-frontend`) are on **Starter** plan — always-on, no spin-down
 - Persistent disk `clinic-uploads` (10GB) mounted at `/var/data/clinic_uploads` on `clinicos-api` (env `UPLOAD_BASE_DIR`). Render takes daily snapshots with 7-day retention.
-- **`clinicos-db` is on Free plan** — expiry 2026-05-29. Actual DB name has a Render suffix (`clinic_db_s5ra`) but this is transparent since `DATABASE_URL` is injected. PostgreSQL 18, 1GB storage, 256MB RAM.
+- **`clinicos-db` is on the paid Basic-256mb plan** (pinned in render.yaml). Actual DB name has a Render suffix but this is transparent since `DATABASE_URL` is injected. PostgreSQL 18, 1GB storage, 256MB RAM.
 - Gunicorn timeout 120s; `--max-requests-jitter 50` is active in the live start command (also in render.yaml)
 - `DATABASE_URL` injected from Render PostgreSQL; `app.py` normalises `postgres://` → `postgresql://` on startup
 - `db.create_all()` runs inside `create_app()` — tables are created idempotently on every deploy
@@ -256,7 +255,7 @@ Notes:
 
 | Variable | Value |
 |---|---|
-| `BACKEND_URL` | `https://clinicos-api-69mw.onrender.com` |
+| `BACKEND_URL` | `https://clinicos-api-95or.onrender.com` |
 | `NODE_VERSION` | `20` |
 
 ---
