@@ -233,8 +233,8 @@ export default function StatusPage() {
           <h1 className="text-xl font-black tracking-tight">Clinic Insights</h1>
         </div>
 
-        {/* Timeline Switcher */}
-        <div className="flex items-center gap-3">
+        {/* Timeline Switcher - Disabled in inventory mode */}
+        <div className={cn("flex items-center gap-3 transition-all", viewMode === "inventory" && "opacity-40 pointer-events-none")}>
           <Tabs value={period} onValueChange={setPeriod} className={cn(
             "bg-slate-100 dark:bg-muted/40 p-1 rounded-full transition-all duration-300"
           )}>
