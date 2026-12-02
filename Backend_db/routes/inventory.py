@@ -404,20 +404,6 @@ def get_inventory_analytics():
     expired = [{ 'name': x['name'], 'expiry': x['expiry'], 'qty': x['qty'] } for x in raw_expiring if x['dt'] and x['dt'] < today]
     expiring_soon = [{ 'name': x['name'], 'expiry': x['expiry'], 'qty': x['qty'] } for x in raw_expiring if x['dt'] and x['dt'] >= today]
 
-    # 4. Recent Purchase Invoices History
-    inv_history_q = db.session.query(
-        PurchaseInvoice.invoice_number,
-        PurchaseInvoice.invoice_date,
-        PurchaseInvoice.vendor_name,
-        PurchaseInvoice.total_amount
-    ).order_by(desc(PurchaseInvoice.invoice_date)).limit(10).all()
-    
-    invoice_history = [{
-        'id': h[0],
-        'date': h[1].strftime('%Y-%m-%d') if h[1] else 'N/A',
-        'vendor': h[2] or 'Unknown Vendor',
-        'amount': float(h[3] or 0)
-    } for h in inv_history_q]
 
     # Calculate custom date range if provided
     custom_data = None
@@ -506,7 +492,6 @@ def get_inventory_analytics():
         'out_of_stock': out_of_stock,
         'expiring_soon': expiring_soon,
         'expired': expired,
-        'invoice_history': invoice_history,
 
         # Backwards compatibility hooks (legacy items just in case other pages read them)
         'total_purchase_cost': total_pi_cost,

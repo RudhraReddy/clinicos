@@ -739,37 +739,6 @@ export default function StatusPage() {
               </Card>
             </div>
 
-            {/* FULL WIDTH INVOICE HISTORY LIST */}
-            <Card className="border-0 shadow-lg dark:bg-muted/30  overflow-hidden">
-              <CardHeader className="py-4 px-6 border-b border-slate-50 dark:border-muted"><CardTitle className="text-sm font-black flex items-center gap-2"><FileText className="w-5 h-5 text-indigo-600"/> Primary Procurement Log (Invoice History)</CardTitle></CardHeader>
-              <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 dark:bg-muted/40/50 border-b border-slate-100 dark:border-muted">
-                        <th className="px-6 py-3 text-[10px] font-black uppercase tracking-widest text-slate-400">Invoice ID</th>
-                        <th className="px-6 py-3 text-[10px] font-black uppercase tracking-widest text-slate-400">Date Logged</th>
-                        <th className="px-6 py-3 text-[10px] font-black uppercase tracking-widest text-slate-400">Vendor Name</th>
-                        <th className="px-6 py-3 text-[10px] font-black uppercase tracking-widest text-slate-400 text-right">Total Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-50 dark:divide-muted">
-                      {(apiData?.invoice_history || []).map((inv:any, i:number)=>(
-                        <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                          <td className="px-6 py-4 text-xs font-black text-indigo-600 dark:text-indigo-400">{inv.id}</td>
-                          <td className="px-6 py-4 text-xs font-bold text-slate-500">{inv.date}</td>
-                          <td className="px-6 py-4 text-xs font-black text-slate-800 dark:text-foreground">{inv.vendor}</td>
-                          <td className="px-6 py-4 text-sm font-black text-slate-900 dark:text-white text-right">{fmt(inv.amount)}</td>
-                        </tr>
-                      ))}
-                      {(apiData?.invoice_history || []).length === 0 && (
-                        <tr><td colSpan={4} className="px-6 py-8 text-center text-slate-400 text-xs font-bold">No recent purchase invoices recorded.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
           </div>
         )}
       </div> 
