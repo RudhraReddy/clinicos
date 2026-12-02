@@ -22,6 +22,15 @@ function formatDate(d?: string | null) {
     return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
 }
 
+// Calculate days since invoice date
+function invoiceAgeDays(invoiceDate?: string | null): number | null {
+    if (!invoiceDate) return null
+    const invDate = new Date(invoiceDate.includes("T") ? invoiceDate : `${invoiceDate}T00:00:00`)
+    const today = new Date()
+    const days = Math.floor((today.getTime() - invDate.getTime()) / (1000 * 60 * 60 * 24))
+    return days >= 0 ? days : null
+}
+
 function formatQty(n: number) {
     return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, "").replace(/\.$/, "")
 }
@@ -181,14 +190,19 @@ export default function VendorDetailPage() {
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead>Invoice no</TableHead>
-                                                <TableHead>Invoice date</TableHead>
+                                                <TableHead>Date</TableHead>
                                                 <TableHead>Clinic</TableHead>
                                                 <TableHead className="text-right">Amount</TableHead>
-                                                <TableHead>Payment</TableHead>
+                                                <TableHead>Age</TableHead>
+                                                <TableHead>Paid date</TableHead>
+                                                <TableHead>Type</TableHead>
+                                                <TableHead>Status</TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
-                                            {invoices.map(inv => (
+                                            {invoices.map(inv => {
+                                                const age = invoiceAgeDays(inv.invoice_date)
+                                                return (
                                                 <TableRow
                                                     key={inv.invoice_number}
                                                     className="cursor-pointer"
@@ -198,20 +212,25 @@ export default function VendorDetailPage() {
                                                     <TableCell>{formatDate(inv.invoice_date || inv.upload_date)}</TableCell>
                                                     <TableCell className="text-muted-foreground">{inv.location_name || "—"}</TableCell>
                                                     <TableCell className="text-right tabular-nums">{formatINR(inv.total_amount)}</TableCell>
+                                                    <TableCell className="text-muted-foreground">{age != null ? `${age}d` : "—"}</TableCell>
+                                                    <TableCell>{formatDate(inv.paid_date)}</TableCell>
+                                                    <TableCell>
+                                                        {inv.payment_mode ? (
+                                                            <span className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ring-1 ring-inset bg-green-50 text-green-700 ring-green-600/20 dark:bg-green-900/20 dark:text-green-400">
+                                                                {inv.payment_mode.toUpperCase()}
+                                                            </span>
+                                                        ) : "—"}
+                                                    </TableCell>
                                                     <TableCell>
                                                         {inv.paid_date ? (
-                                                            <span className="text-sm">
-                                                                <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400 hover:bg-green-100 mr-2">Paid</Badge>
-                                                                <span className="text-muted-foreground">
-                                                                    {formatDate(inv.paid_date)}{inv.payment_mode ? ` · ${inv.payment_mode.toUpperCase()}` : ""}
-                                                                </span>
-                                                            </span>
+                                                            <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400 hover:bg-green-100">Paid</Badge>
                                                         ) : (
                                                             <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400 hover:bg-red-100">Unpaid</Badge>
                                                         )}
                                                     </TableCell>
                                                 </TableRow>
-                                            ))}
+                                                )
+                                            })}
                                         </TableBody>
                                     </Table>
                                 </div>

@@ -3,17 +3,19 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { AlertTriangle, Copy, Loader2, Menu, Merge, Pencil, Plus, Search, X } from "lucide-react"
+import { AlertTriangle, Copy, Loader2, Menu, Merge, Pencil, Plus, Search, X, Columns } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useMenu } from "@/components/layout/AppShell"
 import { VendorFormDialog, apiErrorMessage } from "@/components/VendorFormDialog"
 import { VendorMergeDialog } from "@/components/VendorMergeDialog"
 import { useAuth } from "@/lib/auth_context"
 import { api, type Vendor, type VendorDuplicateGroup, type VendorListItem } from "@/lib/api"
 import { cn, formatINR } from "@/lib/utils"
+import { useSettings, ALL_VENDOR_COLUMNS } from "@/lib/settings_context"
 
 const missingDetails = (v: Vendor) => !v.dl_number || !v.gst_number || !v.contact
 
@@ -21,6 +23,7 @@ export default function VendorsPage() {
     const router = useRouter()
     const { openMenu } = useMenu()
     const { role } = useAuth()
+    const { defaultVendorColumns } = useSettings()
     const canMerge = role === "doctor" || role === "admin"
 
     const [vendors, setVendors] = useState<VendorListItem[]>([])
@@ -36,6 +39,12 @@ export default function VendorsPage() {
     const [mergeTitle, setMergeTitle] = useState("")
     const [selecting, setSelecting] = useState(false)
     const [picked, setPicked] = useState<Set<number>>(new Set())
+
+    const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set(defaultVendorColumns))
+
+    useEffect(() => {
+        setVisibleColumns(new Set(defaultVendorColumns))
+    }, [defaultVendorColumns])
 
     const load = async () => {
         try {
@@ -71,6 +80,12 @@ export default function VendorsPage() {
     const togglePick = (id: number) => setPicked(prev => {
         const next = new Set(prev)
         if (next.has(id)) next.delete(id); else next.add(id)
+        return next
+    })
+
+    const toggleColumn = (colId: string) => setVisibleColumns(prev => {
+        const next = new Set(prev)
+        if (next.has(colId)) next.delete(colId); else next.add(colId)
         return next
     })
 
@@ -115,6 +130,30 @@ export default function VendorsPage() {
                             className="pl-8 w-64 max-w-full"
                         />
                     </div>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant="outline" size="sm">
+                                <Columns className="mr-1.5 h-3.5 w-3.5" />
+                                Columns
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="end" className="w-48">
+                            <h4 className="font-medium leading-none mb-3 text-sm">Toggle Columns</h4>
+                            <div className="space-y-2">
+                                {ALL_VENDOR_COLUMNS.map(col => (
+                                    <label key={col.id} className="flex items-center gap-2 cursor-pointer text-sm">
+                                        <input
+                                            type="checkbox"
+                                            checked={visibleColumns.has(col.id)}
+                                            onChange={() => toggleColumn(col.id)}
+                                            disabled={col.required}
+                                        />
+                                        <span className={col.required ? "text-muted-foreground" : ""}>{col.label}</span>
+                                    </label>
+                                ))}
+                            </div>
+                        </PopoverContent>
+                    </Popover>
                     {canMerge && (selecting ? (
                         <>
                             <Button onClick={openPicked} disabled={picked.size < 2}>
@@ -182,12 +221,12 @@ export default function VendorsPage() {
                                     <TableRow>
                                         {selecting && <TableHead className="w-10" />}
                                         <TableHead>Vendor</TableHead>
-                                        <TableHead>GST number</TableHead>
-                                        <TableHead>DL number</TableHead>
-                                        <TableHead>Contact</TableHead>
-                                        <TableHead className="text-right">Invoices</TableHead>
-                                        <TableHead className="text-right">Total purchases</TableHead>
-                                        <TableHead className="text-right">Unpaid</TableHead>
+                                        {visibleColumns.has('gst_number') && <TableHead>GST number</TableHead>}
+                                        {visibleColumns.has('dl_number') && <TableHead>DL number</TableHead>}
+                                        {visibleColumns.has('contact') && <TableHead>Contact</TableHead>}
+                                        {visibleColumns.has('invoice_count') && <TableHead className="text-right">Invoices</TableHead>}
+                                        {visibleColumns.has('total_amount') && <TableHead className="text-right">Total purchases</TableHead>}
+                                        {visibleColumns.has('unpaid_amount') && <TableHead className="text-right">Unpaid</TableHead>}
                                         <TableHead className="w-10" />
                                     </TableRow>
                                 </TableHeader>
@@ -212,16 +251,16 @@ export default function VendorsPage() {
                                                         <p className="text-xs text-muted-foreground font-normal">also: {v.aliases.join(", ")}</p>
                                                     )}
                                                 </TableCell>
-                                                <TableCell className="text-muted-foreground">{v.gst_number || missing}</TableCell>
-                                                <TableCell className="text-muted-foreground">{v.dl_number || missing}</TableCell>
-                                                <TableCell className="text-muted-foreground max-w-[200px] truncate">{v.contact || missing}</TableCell>
-                                                <TableCell className="text-right tabular-nums">{v.invoice_count}</TableCell>
-                                                <TableCell className="text-right tabular-nums">{formatINR(v.total_amount)}</TableCell>
-                                                <TableCell className="text-right tabular-nums">
+                                                {visibleColumns.has('gst_number') && <TableCell className="text-muted-foreground">{v.gst_number || missing}</TableCell>}
+                                                {visibleColumns.has('dl_number') && <TableCell className="text-muted-foreground">{v.dl_number || missing}</TableCell>}
+                                                {visibleColumns.has('contact') && <TableCell className="text-muted-foreground max-w-[200px] truncate">{v.contact || missing}</TableCell>}
+                                                {visibleColumns.has('invoice_count') && <TableCell className="text-right tabular-nums">{v.invoice_count}</TableCell>}
+                                                {visibleColumns.has('total_amount') && <TableCell className="text-right tabular-nums">{formatINR(v.total_amount)}</TableCell>}
+                                                {visibleColumns.has('unpaid_amount') && <TableCell className="text-right tabular-nums">
                                                     {v.unpaid_amount > 0
                                                         ? <span className="text-red-600 dark:text-red-400 font-medium">{formatINR(v.unpaid_amount)}</span>
                                                         : <span className="text-muted-foreground">—</span>}
-                                                </TableCell>
+                                                </TableCell>}
                                                 <TableCell onClick={e => e.stopPropagation()}>
                                                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditing(v)}
                                                             aria-label={`Edit ${v.name}`}>

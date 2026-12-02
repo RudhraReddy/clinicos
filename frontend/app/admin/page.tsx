@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/lib/auth_context"
-import { useSettings, ALL_INVENTORY_COLUMNS, DEFAULT_INVENTORY_COLUMNS, ALL_PATIENT_COLUMNS, DEFAULT_PATIENT_COLUMNS } from "@/lib/settings_context"
+import { useSettings, ALL_INVENTORY_COLUMNS, DEFAULT_INVENTORY_COLUMNS, ALL_PATIENT_COLUMNS, DEFAULT_PATIENT_COLUMNS, ALL_VENDOR_COLUMNS, DEFAULT_VENDOR_COLUMNS } from "@/lib/settings_context"
 import { useRouter } from "next/navigation"
 import {
   api, getAdminStats, getAdminUsers, updateAdminUser, getActivityLog, getSystemDiagnostics,
@@ -745,7 +745,7 @@ function ActivityLogTab({ allUsers }: { allUsers: AdminUser[] }) {
 // ─── Settings Tab ─────────────────────────────────────────────────────────────
 
 function SettingsTab() {
-    const { expiryReminderMonths, defaultInventoryColumns, defaultMinStock, defaultPatientColumns, setSettings } = useSettings()
+    const { expiryReminderMonths, defaultInventoryColumns, defaultMinStock, defaultPatientColumns, defaultVendorColumns, setSettings } = useSettings()
     const [localMonths, setLocalMonths] = useState(expiryReminderMonths)
     const [dataMgmtOpen, setDataMgmtOpen] = useState(false)
 
@@ -822,6 +822,30 @@ function SettingsTab() {
         setLocalPatientCols(new Set(DEFAULT_PATIENT_COLUMNS))
         setSettings({ defaultPatientColumns: DEFAULT_PATIENT_COLUMNS })
         toast.success('Patient columns reset to defaults')
+    }
+
+    // ── Vendor columns state ──
+    const [localVendorCols, setLocalVendorCols] = useState<Set<string>>(new Set(defaultVendorColumns))
+    useEffect(() => { setLocalVendorCols(new Set(defaultVendorColumns)) }, [defaultVendorColumns])
+
+    const toggleVendorCol = (id: string) => {
+        if (id === 'name') return
+        setLocalVendorCols(prev => {
+            const next = new Set(prev)
+            next.has(id) ? next.delete(id) : next.add(id)
+            return next
+        })
+    }
+
+    const handleSaveVendorCols = () => {
+        setSettings({ defaultVendorColumns: Array.from(localVendorCols) })
+        toast.success('Vendor column defaults saved')
+    }
+
+    const handleResetVendorCols = () => {
+        setLocalVendorCols(new Set(DEFAULT_VENDOR_COLUMNS))
+        setSettings({ defaultVendorColumns: DEFAULT_VENDOR_COLUMNS })
+        toast.success('Vendor columns reset to defaults')
     }
 
     // ── Locations state ──
@@ -1020,6 +1044,38 @@ function SettingsTab() {
                     <div className="flex gap-2 pt-1">
                         <Button size="sm" onClick={handleSavePatientCols}>Save Defaults</Button>
                         <Button size="sm" variant="ghost" onClick={handleResetPatientCols}>Reset</Button>
+                    </div>
+                </div>
+
+                {/* ── Vendor Default Columns ── */}
+                <div>
+                    <h2 className="text-lg font-semibold mb-1">Vendor Page Default Columns</h2>
+                    <p className="text-sm text-muted-foreground">
+                        Choose which columns are shown by default in the Vendors table. Users can still toggle per-session.
+                    </p>
+                </div>
+                <div className="rounded-lg border p-4 space-y-4">
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+                        {ALL_VENDOR_COLUMNS.map(col => (
+                            <label
+                                key={col.id}
+                                className={`flex items-center gap-2 text-sm rounded px-2 py-1 hover:bg-accent transition-colors ${col.required ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={localVendorCols.has(col.id)}
+                                    onChange={() => toggleVendorCol(col.id)}
+                                    disabled={col.required}
+                                    className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                                />
+                                <span className="font-medium leading-none">{col.label}</span>
+                                {col.required && <span className="text-xs text-muted-foreground">(always on)</span>}
+                            </label>
+                        ))}
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                        <Button size="sm" onClick={handleSaveVendorCols}>Save Defaults</Button>
+                        <Button size="sm" variant="ghost" onClick={handleResetVendorCols}>Reset</Button>
                     </div>
                 </div>
 

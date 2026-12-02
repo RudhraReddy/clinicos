@@ -38,6 +38,20 @@ export const ALL_PATIENT_COLUMNS = [
 
 export const DEFAULT_PATIENT_COLUMNS = ['name', 'phone_number', 'age', 'sex']
 
+export const ALL_VENDOR_COLUMNS = [
+    { id: 'name',           label: 'Vendor Name',    required: true  },
+    { id: 'gst_number',     label: 'GST Number',     required: false },
+    { id: 'dl_number',      label: 'DL Number',      required: false },
+    { id: 'contact',        label: 'Contact',        required: false },
+    { id: 'invoice_count',  label: 'Invoices',       required: false },
+    { id: 'total_amount',   label: 'Total Purchases', required: false },
+    { id: 'unpaid_amount',  label: 'Unpaid',         required: false },
+]
+
+export const DEFAULT_VENDOR_COLUMNS = [
+    'name', 'gst_number', 'dl_number', 'contact', 'invoice_count', 'total_amount', 'unpaid_amount',
+]
+
 interface SettingsContextType {
     clinicName: string
     // Printed on medicine bills (InvoicePrint). Falls back to clinicName until set.
@@ -52,6 +66,7 @@ interface SettingsContextType {
     defaultMinStock: number
     defaultInventoryColumns: string[]
     defaultPatientColumns: string[]
+    defaultVendorColumns: string[]
     setSettings: (settings: Partial<Omit<SettingsContextType, 'setSettings' | 'setPreviewFontSize'>>) => void
     setPreviewFontSize: (size: number | null) => void
 }
@@ -71,6 +86,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     const [defaultMinStock, setDefaultMinStock] = useState(10)
     const [defaultInventoryColumns, setDefaultInventoryColumns] = useState<string[]>(DEFAULT_INVENTORY_COLUMNS)
     const [defaultPatientColumns, setDefaultPatientColumns] = useState<string[]>(DEFAULT_PATIENT_COLUMNS)
+    const [defaultVendorColumns, setDefaultVendorColumns] = useState<string[]>(DEFAULT_VENDOR_COLUMNS)
     const [previewFontSize, setPreviewFontSize] = useState<number | null>(null)
 
     const currentFontSize = previewFontSize !== null ? previewFontSize : appFontSize
@@ -118,6 +134,13 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
             try {
                 const parsed = JSON.parse(storedPatientCols)
                 if (Array.isArray(parsed) && parsed.length > 0) setDefaultPatientColumns(parsed)
+            } catch { /* ignore */ }
+        }
+        const storedVendorCols = localStorage.getItem("vendor_columns")
+        if (storedVendorCols) {
+            try {
+                const parsed = JSON.parse(storedVendorCols)
+                if (Array.isArray(parsed) && parsed.length > 0) setDefaultVendorColumns(parsed)
             } catch { /* ignore */ }
         }
     }, [])
@@ -177,6 +200,11 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
             setDefaultPatientColumns(cols)
             localStorage.setItem("patient_columns", JSON.stringify(cols))
         }
+        if (settings.defaultVendorColumns !== undefined) {
+            const cols = ['name', ...settings.defaultVendorColumns.filter(c => c !== 'name')]
+            setDefaultVendorColumns(cols)
+            localStorage.setItem("vendor_columns", JSON.stringify(cols))
+        }
     }
 
     return (
@@ -193,6 +221,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
             defaultMinStock,
             defaultInventoryColumns,
             defaultPatientColumns,
+            defaultVendorColumns,
             setSettings,
             setPreviewFontSize
         }}>
