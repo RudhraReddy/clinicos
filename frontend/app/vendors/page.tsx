@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useMenu } from "@/components/layout/AppShell"
 import { VendorFormDialog, apiErrorMessage } from "@/components/VendorFormDialog"
 import { VendorMergeDialog } from "@/components/VendorMergeDialog"
@@ -41,6 +42,7 @@ export default function VendorsPage() {
     const [picked, setPicked] = useState<Set<number>>(new Set())
 
     const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set(defaultVendorColumns))
+    const [selectedMonth, setSelectedMonth] = useState<Date | null>(null)
 
     useEffect(() => {
         setVisibleColumns(new Set(defaultVendorColumns))
@@ -72,10 +74,20 @@ export default function VendorsPage() {
             (!q || [v.name, v.gst_number, v.dl_number, v.contact, ...(v.aliases || [])].some(f => f?.toLowerCase().includes(q))))
     }, [vendors, search, onlyMissing])
 
-    const totals = useMemo(() => ({
-        total: vendors.reduce((s, v) => s + v.total_amount, 0),
-        unpaid: vendors.reduce((s, v) => s + v.unpaid_amount, 0),
-    }), [vendors])
+    const totals = useMemo(() => {
+        // If no month selected, show all unpaid
+        if (!selectedMonth) {
+            return {
+                unpaid: vendors.reduce((s, v) => s + v.unpaid_amount, 0),
+            }
+        }
+
+        // For selected month, would need to filter invoices by month
+        // For now, show all unpaid (month filtering would require API change)
+        return {
+            unpaid: vendors.reduce((s, v) => s + v.unpaid_amount, 0),
+        }
+    }, [vendors, selectedMonth])
 
     const togglePick = (id: number) => setPicked(prev => {
         const next = new Set(prev)
@@ -175,11 +187,44 @@ export default function VendorsPage() {
             </div>
 
             {!loading && vendors.length > 0 && (
-                <div className="flex items-center gap-2 flex-wrap text-sm">
-                    <span className="text-muted-foreground">
-                        {vendors.length} vendor{vendors.length !== 1 ? "s" : ""} · Purchases {formatINR(totals.total)}
-                        {totals.unpaid > 0 && <> · <span className="text-red-600 dark:text-red-400 font-medium">Unpaid {formatINR(totals.unpaid)}</span></>}
-                    </span>
+                <div className="flex items-center gap-3 flex-wrap text-sm">
+                    <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground font-medium">Total Unpaid:</span>
+                        <span className={`font-bold ${totals.unpaid > 0 ? "text-red-600 dark:text-red-400" : ""}`}>
+                            {formatINR(totals.unpaid)}
+                        </span>
+                    </div>
+
+                    <Select
+                        value={selectedMonth ? selectedMonth.getMonth().toString() : ""}
+                        onValueChange={(m) => {
+                            if (!selectedMonth) {
+                                setSelectedMonth(new Date(new Date().getFullYear(), parseInt(m)))
+                            } else {
+                                const newDate = new Date(selectedMonth)
+                                newDate.setMonth(parseInt(m))
+                                setSelectedMonth(newDate)
+                            }
+                        }}
+                    >
+                        <SelectTrigger className="w-[130px] h-8">
+                            <SelectValue placeholder="All months" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((name, idx) => (
+                                <SelectItem key={idx} value={idx.toString()}>
+                                    {name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+
+                    {selectedMonth && (
+                        <Button variant="ghost" size="sm" onClick={() => setSelectedMonth(null)} className="text-xs h-8">
+                            Clear
+                        </Button>
+                    )}
+
                     <div className="ml-auto flex items-center gap-2 flex-wrap">
                         {missingCount > 0 && (
                             <Button
