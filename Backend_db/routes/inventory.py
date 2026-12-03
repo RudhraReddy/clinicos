@@ -1147,6 +1147,24 @@ def export_invoice(invoice_number):
         download_name=f'invoice_{invoice_number}.csv'
     )
 
+def _set_in_stock_expiry(product_id, expiry_date, location_id=None):
+    """Give every in-stock batch of an item one expiry date: only the batches
+    at location_id when given, else at all locations. Sold-out (qty 0)
+    batches keep theirs.
+
+    For Overwrite-mode CSV rows with no batch number (the Edit Inventory
+    export): such a row has one Expiry Date per item and can't be matched to
+    a single batch, so it applies to all the item's stock. Caller commits."""
+    q = InventoryBatch.query.filter(
+        InventoryBatch.product_id == product_id,
+        InventoryBatch.quantity > 0,
+    )
+    if location_id is not None:
+        q = q.filter(InventoryBatch.location_id == location_id)
+    for b in q.all():
+        b.expiry_date = expiry_date
+
+
 @inventory.route('/inventory/import', methods=['POST'])
 @require_auth
 @require_doctor
@@ -1507,6 +1525,11 @@ def import_inventory():
                             username=g.current_user.get('username'),
                         ))
                         total_import_value += col_qty * mrp
+                    # The row's Expiry Date is the expiry of all the item's
+                    # stock at this clinic, whether or not the quantity moved
+                    # (above, it only reached a newly created batch).
+                    if mode == 'overwrite' and expiry_date and not batch_num:
+                        _set_in_stock_expiry(item.id, expiry_date, location_id)
                     processed_count += 1
                 continue  # Skip the generic single-batch logic below
 
@@ -1677,6 +1700,11 @@ def import_inventory():
                     purchase_invoice_number=import_id
                 )
                 db.session.add(hist)
+
+            # As in the per-clinic branch, but this path isn't per clinic:
+            # the expiry goes on the item's stock at every location.
+            if mode == 'overwrite' and expiry_date and not batch_num:
+                _set_in_stock_expiry(item.id, expiry_date)
                 
             processed_count += 1
             
